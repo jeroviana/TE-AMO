@@ -77,17 +77,11 @@
         .btn-down  { grid-column: 2; grid-row: 3; }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
-    <script>
-        // Respaldo si el primer CDN falla
-        if (!window.Phaser) {
-            document.write('<script src="https://unpkg.com/phaser@3.80.1/dist/phaser.min.js"><\/script>');
-        }
-    </script>
 </head>
 <body>
 <div id="game-container"></div>
 
-<div id="loading" style="position:fixed;inset:0;display:flex;justify-content:center;align-items:center;color:#fff;font-size:22px;font-weight:600;z-index:80;pointer-events:none;text-align:center;padding:20px;">Cargando v5 💕</div>
+<div style="position:fixed;left:6px;top:4px;font-size:10px;color:rgba(255,255,255,.55);z-index:200;pointer-events:none">v6</div>
 <div id="err" style="display:none;position:fixed;top:70px;left:8px;right:8px;z-index:999;background:rgba(0,0,0,.88);color:#fff;font:12px monospace;padding:8px;border-radius:8px;white-space:pre-wrap;max-height:50vh;overflow:auto;"></div>
 <script>
     window.__showErr = function (m) {
@@ -264,7 +258,11 @@
             this.finalTime = null;
         }
 
-        preload() {}
+        preload() {
+            this.load.on('loaderror', (f) => window.__showErr('No cargó la imagen: ' + f.key));
+            for (let key in JAVI_URLS) this.load.image(`javi_${key}`, JAVI_URLS[key]);
+            for (let key in SOL_URLS) this.load.image(`sol_${key}`, SOL_URLS[key]);
+        }
 
         // Registra las imágenes ya descargadas (o dibujos de reemplazo si alguna falló)
         registerTextures() {
@@ -296,8 +294,6 @@
 
         create() {
             try {
-                document.getElementById('loading').style.display = 'none';
-                this.registerTextures();
                 this.buildScene();
             } catch (e) {
                 window.__showErr('create: ' + (e && e.stack || e));
@@ -486,4 +482,7 @@
             const nextRow = this.javiPos.row + dy;
 
             if (nextRow >= 0 && nextRow < ROWS && nextCol >= 0 && nextCol < COLS && MAP[nextRow][nextCol] !== 1) {
-                this.moving = 
+                this.moving = true;
+                this.javiPos.col = nextCol;
+                this.javiPos.row = nextRow;
+                if (this.startTime === null) this.startTime = pe
