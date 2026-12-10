@@ -114,6 +114,7 @@
     </div>
 </div>
 
+<script>window.__log('A. empieza el script principal');</script>
 <script>
     const JAVI_URLS = {
         frente: "https://i.postimg.cc/N0jPRHPZ/JAVIF.png",
@@ -198,6 +199,7 @@
     }
 
     const MAP = generateMaze();
+    window.__log('B. laberinto generado');
 
     // Sol espera en la celda más lejana
     const endPos = (() => {
@@ -224,6 +226,7 @@
         return deadEnds.concat(others).slice(0, 8);
     })();
 
+    window.__log('C. corazones listos');
     const GAME_WIDTH = 400;
     const GAME_HEIGHT = 750;
 
@@ -481,7 +484,4 @@
             };
             window.addEventListener('pointerup', releaseAll);
             window.addEventListener('pointercancel', releaseAll);
-            window.addEventListener('blur', releaseAll);
-
-            this.cursors = this.input.keyboard.createCursorKeys();
-            this.wasd = this.inp
+        
