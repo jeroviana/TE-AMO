@@ -15,28 +15,28 @@
             bottom: env(safe-area-inset-bottom, 0px);
             left: 0;
             width: 100%;
-            height: 200px;
+            height: 500px;
             pointer-events: none;
             display: flex;
             justify-content: center;
             align-items: center;
             z-index: 100;
         }
-        /* Cruceta en cuadrícula 3x3 */
+        /* Cruceta en cuadrícula 3x3 - flechas 2.5x más grandes */
         .dpad {
             pointer-events: auto;
             display: grid;
-            grid-template-columns: repeat(3, 68px);
-            grid-template-rows: repeat(3, 56px);
-            gap: 4px;
+            grid-template-columns: repeat(3, 170px);
+            grid-template-rows: repeat(3, 140px);
+            gap: 10px;
             touch-action: none;
         }
         .btn {
-            width: 68px; height: 56px;
+            width: 170px; height: 140px;
             background: rgba(255, 255, 255, 0.28);
-            border-radius: 18px;
+            border-radius: 45px;
             display: flex; justify-content: center; align-items: center;
-            font-size: 30px; color: #fff;
+            font-size: 75px; color: #fff;
             box-shadow: 0 3px 8px rgba(0,0,0,0.35);
             border: 2px solid rgba(255,255,255,0.55);
             backdrop-filter: blur(4px);
@@ -109,8 +109,11 @@
 
     // Escena final (beso)
     const FINAL_SCALE = 2;          // cuánto se agrandan en la escena final
-    const KISS_LIFT = 26;           // cuánto se pone de puntitas Sol para llegar a la boca (ajustable)
+    const KISS_LIFT = 25;           // cuánto se pone de puntitas Sol para llegar a la boca (ajustable)
     const KISS_OVERLAP = 0.72;      // 1 = apenas se tocan los bordes de la imagen, menos = más cerca
+
+    // Velocidad de caminata (antes era 180ms, ahora el doble = 360ms para ir a la mitad de velocidad)
+    const WALK_DURATION = 360;
 
     // Colores (naranja agradable)
     const COLOR_BG = 0xf4a261;
@@ -179,9 +182,9 @@
             this.cameras.main.startFollow(this.javiContainer, true, 0.15, 0.15);
             this.cameras.main.setZoom(1.2);
 
-            // Animación de caminata
+            // Animación de caminata (ajustada al nuevo ritmo más lento)
             this.walkTimer = this.time.addEvent({
-                delay: 150,
+                delay: 300,
                 callback: () => {
                     if (this.moving) {
                         this.walkFrameToggle = !this.walkFrameToggle;
@@ -304,7 +307,7 @@
                     targets: this.javiContainer,
                     x: targetX,
                     y: targetY,
-                    duration: 180,
+                    duration: WALK_DURATION,
                     ease: 'Linear',
                     onComplete: () => {
                         this.moving = false;
@@ -425,52 +428,38 @@
                     this.tweens.add({ targets: winText, scale: 1, duration: 600, ease: 'Back.out' });
                     this.tweens.add({ targets: winText, y: '-=6', yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut', delay: 700 });
                 });
+
+                // 4) Después del beso: los personajes dan una vuelta para mostrar todos sus perfiles
+                this.time.delayedCall(2200, () => {
+                    this.playShowcase(finalJavi, finalSol, centerX, baseY);
+                });
             });
         }
 
-        spawnHeart(x, y, burst) {
-            const emoji = ['❤️', '💖', '💗', '💕'][Math.floor(Math.random() * 4)];
-            const heart = this.add.text(x, y, emoji, {
-                fontSize: `${18 + Math.random() * 26}px`
-            }).setOrigin(0.5).setScrollFactor(0).setDepth(75);
+        playShowcase(finalJavi, finalSol, centerX, baseY) {
+            // Ambos se separan un poco y giran para lucirse
+            const showcaseGap = 120;
+            const javiShowcaseX = centerX - showcaseGap;
+            const solShowcaseX = centerX + showcaseGap;
 
-            if (burst) {
-                const angle = Math.random() * Math.PI * 2;
-                const dist = 50 + Math.random() * 130;
-                this.tweens.add({
-                    targets: heart,
-                    x: x + Math.cos(angle) * dist,
-                    y: y + Math.sin(angle) * dist - 40,
-                    alpha: 0, scale: 0.3,
-                    duration: 1400 + Math.random() * 600,
-                    ease: 'Sine.out',
-                    onComplete: () => heart.destroy()
-                });
-            } else {
-                this.tweens.add({
-                    targets: heart,
-                    x: x + Phaser.Math.Between(-30, 30),
-                    y: y - 140 - Math.random() * 100,
-                    alpha: 0, scale: 0.4,
-                    duration: 1800 + Math.random() * 800,
-                    ease: 'Sine.out',
-                    onComplete: () => heart.destroy()
-                });
-            }
-        }
-    }
-
-    const config = {
-        type: Phaser.AUTO,
-        parent: 'game-container',
-        width: GAME_WIDTH,
-        height: GAME_HEIGHT,
-        backgroundColor: '#f4a261',
-        scene: MazeScene,
-        scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
-    };
-
-    window.game = new Phaser.Game(config);
-</script>
-</body>
-</html>
+            // Se separan y se enderezan
+            this.tweens.add({
+                targets: finalJavi, x: javiShowcaseX, angle: 0,
+                duration: 800, ease: 'Sine.inOut'
+            });
+            this.tweens.add({
+                targets: finalSol, x: solShowcaseX, angle: 0, y: baseY,
+                duration: 800, ease: 'Sine.inOut',
+                onComplete: () => {
+                    // Secuencia de perfiles para Javi: derecha -> frente -> izquierda -> atrás -> frente
+                    const javiProfiles = [
+                        { tex: 'javi_derecha', dir: 1 },
+                        { tex: 'javi_frente', dir: 0 },
+                        { tex: 'javi_izquierda', dir: -1 },
+                        { tex: 'javi_atras', dir: 0 },
+                        { tex: 'javi_derecha', dir: 0 }
+                    ];
+                    // Secuencia para Sol (solo tiene frente e izquierda): frente -> izquierda -> frente
+                    const solProfiles = [
+                        { tex: 'sol_frente' },
+                        { tex: 'sol_izquierda
