@@ -87,7 +87,7 @@
 <body>
 <div id="game-container"></div>
 
-<div id="loading" style="position:fixed;inset:0;display:flex;justify-content:center;align-items:center;color:#fff;font-size:22px;font-weight:600;z-index:80;pointer-events:none;text-align:center;padding:20px;">Cargando v4 💕</div>
+<div id="loading" style="position:fixed;inset:0;display:flex;justify-content:center;align-items:center;color:#fff;font-size:22px;font-weight:600;z-index:80;pointer-events:none;text-align:center;padding:20px;">Cargando v5 💕</div>
 <div id="err" style="display:none;position:fixed;top:70px;left:8px;right:8px;z-index:999;background:rgba(0,0,0,.88);color:#fff;font:12px monospace;padding:8px;border-radius:8px;white-space:pre-wrap;max-height:50vh;overflow:auto;"></div>
 <script>
     window.__showErr = function (m) {
@@ -99,12 +99,6 @@
     window.addEventListener('unhandledrejection', function (e) { window.__showErr('Promesa: ' + (e.reason && e.reason.message || e.reason)); });
     if (!window.Phaser) window.__showErr('No se pudo cargar Phaser (revisá la conexión).');
 </script>
-
-<div id="hud">
-    <div class="pill" id="hudTime">⏱ 00:00</div>
-    <div id="compass"><span id="compassArrow">➤</span></div>
-    <div class="pill" id="hudHearts">💗 0/0</div>
-</div>
 
 <div class="controls-container" id="controls">
     <div class="dpad">
@@ -358,20 +352,6 @@
             this.setSolTexture('frente');
             this.tweens.add({ targets: this.sol, y: endY - 5, yoyo: true, repeat: -1, duration: 800, ease: 'Sine.inOut' });
 
-            // Niebla cálida: solo se ve alrededor de Javi
-            // (textura chica y escalada x1.75 para cuidar la memoria del celular)
-            const fogSize = 800;
-            const fogScale = 1400 / fogSize;
-            const fogTex = this.textures.createCanvas('fog', fogSize, fogSize);
-            const ctx = fogTex.getContext();
-            const grad = ctx.createRadialGradient(fogSize / 2, fogSize / 2, 160 / fogScale, fogSize / 2, fogSize / 2, 390 / fogScale);
-            grad.addColorStop(0, 'rgba(45,14,2,0)');
-            grad.addColorStop(1, 'rgba(45,14,2,0.93)');
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, fogSize, fogSize);
-            fogTex.refresh();
-            this.fog = this.add.image(startX, startY, 'fog').setDepth(20).setScale(fogScale);
-
             // Cámara: más cerca, y Javi un poco arriba para que los botones no tapen el camino
             const cam = this.cameras.main;
             cam.setBounds(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE);
@@ -397,13 +377,6 @@
         update() {
             if (this.won) return;
 
-            // La niebla sigue a Javi
-            this.fog.setPosition(this.javiContainer.x, this.javiContainer.y);
-
-            // HUD: tiempo y brújula
-            if (this.startTime !== null) this.updateHud();
-            this.updateCompass();
-
             if (this.moving) return;
             const dir = this.getInputDir();
             if (dir) this.triggerMove(dir);
@@ -416,16 +389,11 @@
         }
 
         updateHud() {
-            const elapsed = this.startTime === null ? 0 : performance.now() - this.startTime;
-            document.getElementById('hudTime').textContent = `⏱ ${this.formatTime(elapsed)}`;
-            document.getElementById('hudHearts').textContent = `💗 ${this.heartsCollected}/${HEART_POSITIONS.length}`;
+            // (sin HUD)
         }
 
         updateCompass() {
-            const dx = this.sol.x - this.javiContainer.x;
-            const dy = this.sol.y - this.javiContainer.y;
-            const deg = Math.atan2(dy, dx) * 180 / Math.PI;
-            document.getElementById('compassArrow').style.transform = `rotate(${deg}deg)`;
+            // (sin brújula)
         }
 
         // ---------- TEXTURAS ----------
@@ -478,4 +446,44 @@
                 btn.addEventListener('pointerenter', (e) => {
                     if (e.buttons > 0 || e.pointerType === 'touch') press(btn, dir, e);
                 });
-                ['pointerup', 'point
+                ['pointerup', 'pointercancel'].forEach(ev =>
+                    btn.addEventListener(ev, () => release(btn, dir)));
+                btn.addEventListener('pointerleave', () => release(btn, dir));
+                btn.addEventListener('contextmenu', (e) => e.preventDefault());
+            });
+
+            const releaseAll = () => {
+                this.heldDir = null;
+                buttons.forEach(b => b.classList.remove('active'));
+            };
+            window.addEventListener('pointerup', releaseAll);
+            window.addEventListener('pointercancel', releaseAll);
+            window.addEventListener('blur', releaseAll);
+
+            this.cursors = this.input.keyboard.createCursorKeys();
+            this.wasd = this.input.keyboard.addKeys({
+                up: Phaser.Input.Keyboard.KeyCodes.W,
+                down: Phaser.Input.Keyboard.KeyCodes.S,
+                left: Phaser.Input.Keyboard.KeyCodes.A,
+                right: Phaser.Input.Keyboard.KeyCodes.D
+            });
+        }
+
+        // ---------- MOVIMIENTO ----------
+        triggerMove(dir) {
+            if (this.moving || this.won) return;
+
+            let dx = 0, dy = 0;
+            let animKey = '';
+
+            if (dir === 'up') { dx = 0; dy = -1; animKey = 'atras'; }
+            if (dir === 'down') { dx = 0; dy = 1; animKey = 'frente'; }
+            if (dir === 'left') { dx = -1; dy = 0; animKey = 'izquierda'; }
+            if (dir === 'right') { dx = 1; dy = 0; animKey = 'derecha'; }
+
+            this.lastDir = animKey;
+            const nextCol = this.javiPos.col + dx;
+            const nextRow = this.javiPos.row + dy;
+
+            if (nextRow >= 0 && nextRow < ROWS && nextCol >= 0 && nextCol < COLS && MAP[nextRow][nextCol] !== 1) {
+                this.moving = 
