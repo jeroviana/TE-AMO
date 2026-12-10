@@ -11,7 +11,7 @@
         canvas { display:block; width:100% !important; height:100% !important; }
         
         .controls-container {
-            position: absolute; bottom: 0; left: 0; width: 100%; height: 220px;
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 260px;
             pointer-events: none; display: flex; justify-content: center; z-index: 100;
         }
         .dpad {
@@ -19,17 +19,19 @@
             pointer-events: auto; display: flex; justify-content: space-between; align-items: center; padding: 10px 20px;
         }
         .btn {
-            width: 80px; height: 80px; background: rgba(255, 77, 109, 0.85);
+            width: 100px; /* Flechas más grandes */
+            height: 100px;
+            background: rgba(255, 77, 109, 0.85);
             border-radius: 50%; display: flex; justify-content: center; align-items: center;
-            font-size: 40px; color: white; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
-            border: 3px solid rgba(255,255,255,0.4); transition: transform 0.1s, background 0.1s;
+            font-size: 45px; color: white; box-shadow: 0 6px 15px rgba(0,0,0,0.6);
+            border: 4px solid rgba(255,255,255,0.5); transition: transform 0.1s, background 0.1s;
         }
         .btn:active { transform: scale(0.85); background: rgba(255, 77, 109, 1); }
         
         .btn-up { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); }
         .btn-down { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); }
-        .btn-left { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
-        .btn-right { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); }
+        .btn-left { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); }
+        .btn-right { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
@@ -61,8 +63,7 @@
         izquierda: "https://i.postimg.cc/fLXFbhPX/Sol-I.png"
     };
 
-    // Laberinto agrandado. Ahora cada cuadro mide 100x100.
-    // Esto es para que las imágenes originales (que son grandes) encajen perfecto sin tener que achicarlas forzosamente.
+    // Aumentamos el tamaño del laberinto para que el recorte de la máscara funcione bien
     const TILE_SIZE = 100; 
     const MAP = [
         [1,1,1,1,1,1,1,1,1,1,1,1,1],
@@ -88,8 +89,7 @@
     class MazeScene extends Phaser.Scene {
         constructor() {
             super({ key: 'MazeScene' });
-            this.javiContainer = null;
-            this.javiSprite = null;
+            this.javi = null;
             this.sol = null;
             this.javiPos = { ...startPos };
             this.moving = false;
@@ -97,6 +97,7 @@
             this.lastDir = 'frente';
             this.walkFrameToggle = false;
             this.walkTimer = null;
+            this.maskShape = null;
         }
 
         preload() {
@@ -105,7 +106,7 @@
         }
 
         create() {
-            // Fondo y Laberinto
+            // 1. Fondo y Laberinto
             this.add.rectangle(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE, 0x1b4332).setOrigin(0);
             for (let r = 0; r < ROWS; r++) {
                 for (let c = 0; c < COLS; c++) {
@@ -119,38 +120,44 @@
                 }
             }
 
-            // CONTENEDOR PARA JAVI: 
-            // Usamos un contenedor para que la cámara lo siga a él, y adentro ponemos la imagen original.
+            // 2. Javi y su Máscara (Recorte perfecto sin importar el tamaño original)
             const startX = startPos.col * TILE_SIZE + TILE_SIZE / 2;
             const startY = startPos.row * TILE_SIZE + TILE_SIZE / 2;
             
-            this.javiContainer = this.add.container(startX, startY).setDepth(10);
-            this.javiSprite = this.add.sprite(0, 0, 'javi_frente');
-            this.javiContainer.add(this.javiSprite);
+            this.javi = this.add.sprite(startX, startY, 'javi_frente').setDepth(10);
+            
+            // Creamos una máscara invisible del tamaño del pasillo para Javi
+            this.maskShape = this.make.graphics();
+            this.maskShape.fillStyle(0xffffff);
+            this.maskShape.fillRect(startX - (TILE_SIZE * 0.35), startY - (TILE_SIZE * 0.35), TILE_SIZE * 0.7, TILE_SIZE * 0.7);
+            const mask = this.maskShape.createGeometryMask();
+            this.javi.setMask(mask);
 
-            // Como el TILE ahora mide 100, el sprite original va a encajar bien. 
-            // Solo por si la imagen es gigante, la achicamos un 50% para que quepa en el pasillo.
-            this.javiSprite.setScale(0.5);
-
+            // 3. Sol
             const endX = endPos.col * TILE_SIZE + TILE_SIZE / 2;
             const endY = endPos.row * TILE_SIZE + TILE_SIZE / 2;
             this.sol = this.add.sprite(endX, endY, 'sol_frente').setDepth(10);
-            this.sol.setScale(0.5);
+            // (Sol no necesita máscara porque no se mueve en el laberinto, pero le ponemos escala para que se vea del mismo tamaño)
+            this.sol.setScale(0.35); 
 
-            // Cámara
+            // 4. Cámara
             this.cameras.main.setBounds(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE);
-            this.cameras.main.startFollow(this.javiContainer, true, 0.15, 0.15);
-            this.cameras.main.setZoom(1.2); // Zoom más relajado
+            this.cameras.main.startFollow(this.javi, true, 0.15, 0.15);
+            this.cameras.main.setZoom(1.2); 
 
-            // Animación manual de caminata
+            // 5. Animación de caminata (Más lenta: 300ms)
             this.walkTimer = this.time.addEvent({
-                delay: 150,
+                delay: 300, 
                 callback: () => {
                     if (this.moving) {
                         this.walkFrameToggle = !this.walkFrameToggle;
                         const frameKey = this.walkFrameToggle ? `javi_${this.lastDir}_camina` : `javi_${this.lastDir}`;
-                        this.javiSprite.setTexture(frameKey);
-                        this.javiSprite.setScale(0.5); // Mantener escala
+                        this.javi.setTexture(frameKey);
+                        
+                        // Actualizamos la máscara a la nueva posición
+                        this.maskShape.clear();
+                        this.maskShape.fillStyle(0xffffff);
+                        this.maskShape.fillRect(this.javi.x - (TILE_SIZE * 0.35), this.javi.y - (TILE_SIZE * 0.35), TILE_SIZE * 0.7, TILE_SIZE * 0.7);
                     }
                 },
                 loop: true
@@ -201,22 +208,28 @@
                 const targetX = nextCol * TILE_SIZE + TILE_SIZE / 2;
                 const targetY = nextRow * TILE_SIZE + TILE_SIZE / 2;
 
-                // Movemos el CONTENEDOR, no la imagen
                 this.tweens.add({
-                    targets: this.javiContainer,
+                    targets: this.javi,
                     x: targetX,
                     y: targetY,
-                    duration: 250,
+                    duration: 350, // Movimiento un poco más lento para que se aprecie la caminata
+                    onUpdate: () => {
+                        // Mover la máscara junto con Javi
+                        this.maskShape.clear();
+                        this.maskShape.fillStyle(0xffffff);
+                        this.maskShape.fillRect(this.javi.x - (TILE_SIZE * 0.35), this.javi.y - (TILE_SIZE * 0.35), TILE_SIZE * 0.7, TILE_SIZE * 0.7);
+                    },
                     onComplete: () => {
                         this.moving = false;
-                        this.javiSprite.setTexture(`javi_${this.lastDir}`);
-                        this.javiSprite.setScale(0.5);
+                        this.javi.setTexture(`javi_${this.lastDir}`);
                         this.checkWin();
                     }
                 });
             } else {
-                this.javiSprite.setTexture(`javi_${animKey}`);
-                this.javiSprite.setScale(0.5);
+                this.javi.setTexture(`javi_${animKey}`);
+                this.maskShape.clear();
+                this.maskShape.fillStyle(0xffffff);
+                this.maskShape.fillRect(this.javi.x - (TILE_SIZE * 0.35), this.javi.y - (TILE_SIZE * 0.35), TILE_SIZE * 0.7, TILE_SIZE * 0.7);
             }
         }
 
@@ -226,32 +239,28 @@
                 this.walkTimer.destroy();
                 document.getElementById('controls').style.display = 'none';
 
-                // Transición
                 this.cameras.main.flash(500, 255, 255, 255); 
                 
                 this.time.delayedCall(500, () => {
                     this.cameras.main.stopFollow();
                     
-                    // Fondo oscuro en la pantalla fija
                     this.add.rectangle(GAME_WIDTH/2, GAME_HEIGHT/2, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.9)
                         .setScrollFactor(0).setDepth(50);
 
                     const centerX = GAME_WIDTH / 2;
                     const centerY = GAME_HEIGHT / 2 - 50;
 
-                    // Sprites en el centro de la pantalla fija. 
-                    // Usamos setScale para que se vean bien grandes pero sin deformarse.
                     const finalJavi = this.add.sprite(centerX - 80, centerY, 'javi_derecha')
-                        .setScrollFactor(0).setDepth(60).setScale(0.8);
+                        .setScrollFactor(0).setDepth(60).setScale(0.6);
                     const finalSol = this.add.sprite(centerX + 80, centerY, 'sol_izquierda')
-                        .setScrollFactor(0).setDepth(60).setScale(0.8);
+                        .setScrollFactor(0).setDepth(60).setScale(0.6);
 
-                    // Acercamiento
+                    // 1. Se acercan para el beso
                     this.tweens.add({
-                        targets: finalJavi, x: centerX - 40, duration: 1000, ease: 'Power2'
+                        targets: finalJavi, x: centerX - 30, duration: 1000, ease: 'Power2'
                     });
                     this.tweens.add({
-                        targets: finalSol, x: centerX + 40, duration: 1000, ease: 'Power2',
+                        targets: finalSol, x: centerX + 30, duration: 1000, ease: 'Power2',
                         onComplete: () => {
                             // Corazones
                             for (let i = 0; i < 30; i++) {
@@ -266,19 +275,40 @@
                                     alpha: 0, scale: 0.2, duration: 1500, onComplete: () => heart.destroy()
                                 });
                             }
+
+                            // 2. Después del beso, se separan y dan una vuelta
+                            this.time.delayedCall(1000, () => {
+                                // Se separan
+                                this.tweens.add({ targets: finalJavi, x: centerX - 100, duration: 1000, ease: 'Power2' });
+                                this.tweens.add({ 
+                                    targets: finalSol, x: centerX + 100, duration: 1000, ease: 'Power2',
+                                    onComplete: () => {
+                                        // Animación de "vuelta" cambiando de textura lentamente
+                                        // Javi mira a la derecha, atrás, izquierda y frente.
+                                        finalJavi.setTexture('javi_atras');
+                                        finalSol.setTexture('sol_frente'); // Sol mirándote
+
+                                        this.time.delayedCall(800, () => {
+                                            finalJavi.setTexture('javi_izquierda');
+                                            finalSol.setTexture('sol_frente');
+
+                                            this.time.delayedCall(800, () => {
+                                                finalJavi.setTexture('javi_frente');
+                                                // Cartel TE AMO final
+                                                const winText = this.add.text(centerX, centerY - 130, 'TE AMO', {
+                                                    fontSize: '75px', fontWeight: 'bold', color: '#ff4d6d',
+                                                    stroke: '#ffffff', strokeThickness: 8, fontFamily: 'Arial'
+                                                }).setOrigin(0.5).setScrollFactor(0).setDepth(70).setScale(0);
+
+                                                this.tweens.add({
+                                                    targets: winText, scale: 1, duration: 600, ease: 'Back.out'
+                                                });
+                                            });
+                                        });
+                                    }
+                                });
+                            });
                         }
-                    });
-
-                    // Texto TE AMO
-                    this.time.delayedCall(1000, () => {
-                        const winText = this.add.text(centerX, centerY - 130, 'TE AMO', {
-                            fontSize: '75px', fontWeight: 'bold', color: '#ff4d6d',
-                            stroke: '#ffffff', strokeThickness: 8, fontFamily: 'Arial'
-                        }).setOrigin(0.5).setScrollFactor(0).setDepth(70).setScale(0);
-
-                        this.tweens.add({
-                            targets: winText, scale: 1, duration: 600, ease: 'Back.out'
-                        });
                     });
                 });
             }
