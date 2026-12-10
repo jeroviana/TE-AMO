@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Laberinto del Amor 💕</title>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; }
+        html, body { width:100%; height:100%; overflow:hidden; background:#000; font-family:'Segoe UI',sans-serif; touch-action:none; }
+        #game-container { width:100%; height:100%; position:fixed; top:0; left:0; }
+        canvas { display:block; width:100% !important; height:100% !important; }
+        
+        .controls-container {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 220px;
+            pointer-events: none; display: flex; justify-content: center; z-index: 100;
+        }
+        .dpad {
+            position: relative; width: 100%; max-width: 400px; height: 100%;
+            pointer-events: auto; display: flex; justify-content: space-between; align-items: center; padding: 10px 20px;
+        }
+        .btn {
+            width: 80px; height: 80px; background: rgba(255, 77, 109, 0.85);
+            border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            font-size: 40px; color: white; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            border: 3px solid rgba(255,255,255,0.4); transition: transform 0.1s, background 0.1s;
+        }
+        .btn:active { transform: scale(0.85); background: rgba(255, 77, 109, 1); }
+        
+        .btn-up { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); }
+        .btn-down { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); }
+        .btn-left { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
+        .btn-right { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+</head>
+<body>
+<div id="game-container"></div>
+
+<div class="controls-container" id="controls">
+    <div class="dpad">
+        <div class="btn btn-up" data-dir="up">⬆️</div>
+        <div class="btn btn-down" data-dir="down">⬇️</div>
+        <div class="btn btn-left" data-dir="left">⬅️</div>
+        <div class="btn btn-right" data-dir="right">➡️</div>
+    </div>
+</div>
+
+<script>
+    const JAVI_URLS = {
+        frente: "https://i.postimg.cc/N0jPRHPZ/JAVIF.png",
+        frente_camina: "https://i.postimg.cc/Zq5D6dDg/JAVIFC-(2).png",
+        derecha: "https://i.postimg.cc/Zq5D6dDV/JAVID.png",
+        derecha_camina: "https://i.postimg.cc/jjSky7kv/JAVIDC-Photoroom.png",
+        izquierda: "https://i.postimg.cc/XvYD9CDT/JAVII.png",
+        izquierda_camina: "https://i.postimg.cc/Bvnw2KVW/JAVIIC-Photoroom.png",
+        atras: "https://i.postimg.cc/Bvnw2Kwm/JAVIA.png",
+        atras_camina: "https://i.postimg.cc/2SwKqwTM/JAVIAC-Photoroom.png"
+    };
+    const SOL_URLS = {
+        frente: "https://i.postimg.cc/9007pWjZ/Sol-F.png",
+        izquierda: "https://i.postimg.cc/fLXFbhPX/Sol-I.png"
+    };
+
+    // Laberinto de 13x11. Aumentamos TILE_SIZE a 60 para que las imágenes originales entren bien.
+    const MAP = [
+        [1,1,1,1,1,1,1,1,1,1,1,1,1],
+        [1,0,0,1,0,0,0,1,0,0,0,0,1],
+        [1,0,1,1,0,1,0,1,0,1,1,0,1],
+        [1,0,0,0,0,1,0,0,0,1,0,0,1],
+        [1,1,1,0,1,1,1,1,0,1,0,1,1],
+        [1,0,0,0,0,0,0,1,0,0,0,0,1],
+        [1,0,1,1,1,1,0,1,1,1,1,0,1],
+        [1,0,1,0,0,0,0,0,0,0,1,0,1],
+        [1,0,0,0,1,1,1,1,1,0,0,0,1],
+        [1,1,1,1,1,1,1,1,1,1,1,0,1],
+        [1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+
+    const TILE_SIZE = 60; 
+    const COLS = MAP[0].length;
+    const ROWS = MAP.length;
+    const startPos = { col: 1, row: 1 };
+    const endPos = { col: 11, row: 9 };
+    const GAME_WIDTH = 400;
+    const GAME_HEIGHT = 750;
+
+    class MazeScene extends Phaser.Scene {
+        constructor() {
+            super({ key: 'MazeScene' });
+            this.javi = null;
+            this.sol = null;
+            this.javiPos = { ...startPos };
+            this.moving = false;
+            this.won = false;
+            this.lastDir = 'frente';
+            this.walkFrameToggle = false;
+            this.walkTimer = null;
+        }
+
+        preload() {
+            for (let key in JAVI_URLS) this.load.image(`javi_${key}`, JAVI_URLS[key]);
+            for (let key in SOL_URLS) this.load.image(`sol_${key}`, SOL_URLS[key]);
+        }
+
+        create() {
+            // Fondo y Laberinto
+            this.add.rectangle(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE, 0x1b4332).setOrigin(0);
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const x = c * TILE_SIZE + TILE_SIZE / 2;
+                    const y = r * TILE_SIZE + TILE_SIZE / 2;
+                    if (MAP[r][c] === 1) {
+                        this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, 0x5d2e0c).setStrokeStyle(2, 0x3a1a08);
+                    } else {
+                        this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, 0x2d6a4f);
+                    }
+                }
+            }
+
+            // Javi y Sol (Sin setDisplaySize, usan su tamaño original)
+            const startX = startPos.col * TILE_SIZE + TILE_SIZE / 2;
+            const startY = startPos.row * TILE_SIZE + TILE_SIZE / 2;
+            this.javi = this.add.sprite(startX, startY, 'javi_frente').setDepth(10);
+            
+            // Como no forzamos tamaño, ajustamos la escala de forma general solo para que no sea gigante
+            // Esto no rompe la animación porque es un multiplicador general
+            this.javi.setScale(0.6); 
+
+            const endX = endPos.col * TILE_SIZE + TILE_SIZE / 2;
+            const endY = endPos.row * TILE_SIZE + TILE_SIZE / 2;
+            this.sol = this.add.sprite(endX, endY, 'sol_frente').setDepth(10);
+            this.sol.setScale(0.6);
+
+            // Cámara
+            this.cameras.main.setBounds(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE);
+            this.cameras.main.startFollow(this.javi, true, 0.15, 0.15);
+            this.cameras.main.setZoom(1.8);
+
+            // Animación de caminata
+            this.walkTimer = this.time.addEvent({
+                delay: 150,
+                callback: () => {
+                    if (this.moving) {
+                        this.walkFrameToggle = !this.walkFrameToggle;
+                        const frameKey = this.walkFrameToggle ? `javi_${this.lastDir}_camina` : `javi_${this.lastDir}`;
+                        this.javi.setTexture(frameKey);
+                    }
+                },
+                loop: true
+            });
+
+            this.setupControls();
+        }
+
+        setupControls() {
+            const handleTouch = (e, dir) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.triggerMove(dir);
+            };
+
+            document.querySelectorAll('.btn').forEach(btn => {
+                const dir = btn.getAttribute('data-dir');
+                btn.addEventListener('touchstart', (e) => handleTouch(e, dir), { passive: false });
+                btn.addEventListener('mousedown', (e) => handleTouch(e, dir));
+            });
+
+            this.input.keyboard.on('keydown-UP', () => this.triggerMove('up'));
+            this.input.keyboard.on('keydown-DOWN', () => this.triggerMove('down'));
+            this.input.keyboard.on('keydown-LEFT', () => this.triggerMove('left'));
+            this.input.keyboard.on('keydown-RIGHT', () => this.triggerMove('right'));
+        }
+
+        triggerMove(dir) {
+            if (this.moving || this.won) return;
+
+            let dx = 0, dy = 0;
+            let animKey = '';
+
+            if (dir === 'up') { dx = 0; dy = -1; animKey = 'atras'; }
+            if (dir === 'down') { dx = 0; dy = 1; animKey = 'frente'; }
+            if (dir === 'left') { dx = -1; dy = 0; animKey = 'izquierda'; }
+            if (dir === 'right') { dx = 1; dy = 0; animKey = 'derecha'; }
+
+            this.lastDir = animKey;
+            const nextCol = this.javiPos.col + dx;
+            const nextRow = this.javiPos.row + dy;
+
+            if (nextRow >= 0 && nextRow < ROWS && nextCol >= 0 && nextCol < COLS && MAP[nextRow][nextCol] !== 1) {
+                this.moving = true;
+                this.javiPos.col = nextCol;
+                this.javiPos.row = nextRow;
+
+                const targetX = nextCol * TILE_SIZE + TILE_SIZE / 2;
+                const targetY = nextRow * TILE_SIZE + TILE_SIZE / 2;
+
+                this.tweens.add({
+                    targets: this.javi,
+                    x: targetX,
+                    y: targetY,
+                    duration: 250,
+                    onComplete: () => {
+                        this.moving = false;
+                        this.javi.setTexture(`javi_${this.lastDir}`);
+                        this.checkWin();
+                    }
+                });
+            } else {
+                this.javi.setTexture(`javi_${animKey}`);
+            }
+        }
+
+        checkWin() {
+            if (this.javiPos.col === endPos.col && this.javiPos.row === endPos.row) {
+                this.won = true;
+                this.walkTimer.destroy();
+                document.getElementById('controls').style.display = 'none';
+
+                // 1. Transición cinematográfica
+                this.cameras.main.flash(500, 255, 255, 255); // Destello blanco
+                this.time.delayedCall(500, () => {
+                    // Pausamos el seguimiento y fijamos la cámara en el centro del laberinto (o pantalla)
+                    this.cameras.main.stopFollow();
+                    
+                    // Ocultar laberinto con un fondo oscuro semitransparente (UI fija en pantalla)
+                    this.add.rectangle(GAME_WIDTH/2, GAME_HEIGHT/2, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.85)
+                        .setScrollFactor(0).setDepth(50);
+
+                    // Crear a Javi y Sol en el centro de la pantalla (ScrollFactor 0 para que no se muevan con el mundo)
+                    const centerX = GAME_WIDTH / 2;
+                    const centerY = GAME_HEIGHT / 2 - 50; // Un poco arriba para dejar espacio al texto
+
+                    // Javi a la izquierda mirando a la derecha
+                    const finalJavi = this.add.sprite(centerX - 50, centerY, 'javi_derecha')
+                        .setScrollFactor(0).setDepth(60).setScale(0.8);
+                    // Sol a la derecha mirando a la izquierda
+                    const finalSol = this.add.sprite(centerX + 50, centerY, 'sol_izquierda')
+                        .setScrollFactor(0).setDepth(60).setScale(0.8);
+
+                    // 2. Animación del beso (se acercan)
+                    this.tweens.add({
+                        targets: finalJavi,
+                        x: centerX - 25,
+                        duration: 800,
+                        ease: 'Power2'
+                    });
+                    this.tweens.add({
+                        targets: finalSol,
+                        x: centerX + 25,
+                        duration: 800,
+                        ease: 'Power2',
+                        onComplete: () => {
+                            // Efecto de corazones
+                            for (let i = 0; i < 30; i++) {
+                                const angle = Math.random() * Math.PI * 2;
+                                const dist = 30 + Math.random() * 100;
+                                const heart = this.add.text(centerX, centerY, ['❤️', '💖', '💗'][Math.floor(Math.random()*3)], {
+                                    fontSize: `${20 + Math.random() * 30}px`
+                                }).setOrigin(0.5).setScrollFactor(0).setDepth(55);
+                                
+                                this.tweens.add({
+                                    targets: heart, x: centerX + Math.cos(angle) * dist, y: centerY + Math.sin(angle) * dist,
+                                    alpha: 0, scale: 0.2, duration: 1500, onComplete: () => heart.destroy()
+                                });
+                            }
+                        }
+                    });
+
+                    // 3. Cartel "TE AMO" en el centro
+                    this.time.delayedCall(1000, () => {
+                        const winText = this.add.text(centerX, centerY - 120, 'TE AMO', {
+                            fontSize: '70px', fontWeight: 'bold', color: '#ff4d6d',
+                            stroke: '#ffffff', strokeThickness: 6, fontFamily: 'Arial'
+                        }).setOrigin(0.5).setScrollFactor(0).setDepth(70).setScale(0);
+
+                        this.tweens.add({
+                            targets: winText,
+                            scale: 1,
+                            duration: 600,
+                            ease: 'Back.out'
+                        });
+                    });
+                });
+            }
+        }
+    }
+
+    const config = {
+        type: Phaser.AUTO,
+        parent: 'game-container',
+        width: GAME_WIDTH,
+        height: GAME_HEIGHT,
+        backgroundColor: '#000000',
+        scene: MazeScene,
+        scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
+    };
+
+    window.game = new Phaser.Game(config);
+</script>
+</body>
+</html>
