@@ -50,17 +50,17 @@
         .dpad {
             pointer-events: auto;
             display: grid;
-            grid-template-columns: repeat(3, min(92px, 26vw));
-            grid-template-rows: repeat(3, min(80px, 22vw));
+            grid-template-columns: repeat(3, 92px);
+            grid-template-rows: repeat(3, 80px);
             gap: 4px;
             touch-action: none;
         }
         .btn {
-            width: min(92px, 26vw); height: min(80px, 22vw);
+            width: 92px; height: 80px;
             background: rgba(255, 255, 255, 0.24);
             border-radius: 20px;
             display: flex; justify-content: center; align-items: center;
-            font-size: min(75px, 20vw); line-height: 1; color: #fff;
+            font-size: 75px; line-height: 1; color: #fff;
             box-shadow: 0 3px 8px rgba(0,0,0,0.35);
             border: 2px solid rgba(255,255,255,0.55);
             backdrop-filter: blur(4px);
@@ -81,29 +81,11 @@
 <body>
 <div id="game-container"></div>
 
-<div style="position:fixed;left:6px;top:4px;font-size:10px;color:rgba(255,255,255,.55);z-index:200;pointer-events:none">v7</div>
-<div id="err" style="display:block;position:fixed;top:36px;left:8px;right:8px;z-index:999;pointer-events:none;background:rgba(0,0,0,.85);color:#fff;font:15px monospace;padding:8px;border-radius:8px;white-space:pre-wrap;max-height:50vh;overflow:auto;"></div>
-<script>
-    window.__showErr = function (m) {
-        const el = document.getElementById('err');
-        el.style.display = 'block';
-        el.textContent += m + '\n';
-    };
-    window.addEventListener('error', function (e) { window.__showErr('Error: ' + e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
-    window.addEventListener('unhandledrejection', function (e) { window.__showErr('Promesa: ' + (e.reason && e.reason.message || e.reason)); });
-    (function () {
-        const orig = window.__showErr;
-        window.__hadErr = false;
-        window.__showErr = function (m) { window.__hadErr = true; orig(m); };
-        window.__log = function (m) {
-            const el = document.getElementById('err');
-            el.style.display = 'block';
-            el.textContent += m + '\n';
-        };
-        window.__log('v7 diagnóstico');
-    })();
-    if (!window.Phaser) window.__showErr('No se pudo cargar Phaser (revisá la conexión).');
-</script>
+<div id="hud">
+    <div class="pill" id="hudTime">⏱ 00:00</div>
+    <div id="compass"><span id="compassArrow">➤</span></div>
+    <div class="pill" id="hudHearts">💗 0/0</div>
+</div>
 
 <div class="controls-container" id="controls">
     <div class="dpad">
@@ -114,7 +96,6 @@
     </div>
 </div>
 
-<script>window.__log('A. empieza el script principal');</script>
 <script>
     const JAVI_URLS = {
         frente: "https://i.postimg.cc/N0jPRHPZ/JAVIF.png",
@@ -199,7 +180,6 @@
     }
 
     const MAP = generateMaze();
-    window.__log('B. laberinto generado');
 
     // Sol espera en la celda más lejana
     const endPos = (() => {
@@ -226,7 +206,6 @@
         return deadEnds.concat(others).slice(0, 8);
     })();
 
-    window.__log('C. corazones listos');
     const GAME_WIDTH = 400;
     const GAME_HEIGHT = 750;
 
@@ -249,8 +228,6 @@
     const COLOR_FLOOR_B = 0xffbd78;
     const COLOR_WALL = 0x8a3f14;
     const COLOR_WALL_STROKE = 0x5e2a0c;
-
-    window.__log('1. script listo, Phaser ' + Phaser.VERSION);
 
     class MazeScene extends Phaser.Scene {
         constructor() {
@@ -275,73 +252,22 @@
         }
 
         preload() {
-            window.__log('2. preload');
-            this.load.on('loaderror', (f) => window.__showErr('No cargó la imagen: ' + f.key));
-            this._lp = -1;
-            this.load.on('progress', (v) => {
-                const q = Math.floor(v * 4);
-                if (q !== this._lp) { this._lp = q; window.__log('   carga ' + Math.round(v * 100) + '%'); }
-            });
-            this.load.on('complete', () => window.__log('3. carga completa'));
             for (let key in JAVI_URLS) this.load.image(`javi_${key}`, JAVI_URLS[key]);
             for (let key in SOL_URLS) this.load.image(`sol_${key}`, SOL_URLS[key]);
         }
 
-        // Registra las imágenes ya descargadas (o dibujos de reemplazo si alguna falló)
-        registerTextures() {
-            let missing = 0;
-            for (const key in LOADED) {
-                if (this.textures.exists(key)) continue;
-                if (LOADED[key]) {
-                    this.textures.addImage(key, LOADED[key]);
-                } else {
-                    missing++;
-                    this.makeFallback(key);
-                }
-            }
-            if (missing) window.__showErr(`No cargaron ${missing} imágenes; uso dibujos de reemplazo.`);
-        }
-
-        makeFallback(key) {
-            const isSol = key.startsWith('sol_');
-            const tex = this.textures.createCanvas(key, 100, 200);
-            const c = tex.getContext();
-            c.fillStyle = isSol ? '#ff6b9d' : '#4dabf7';
-            c.fillRect(25, 70, 50, 100);
-            c.fillStyle = '#ffd8b5';
-            c.beginPath(); c.arc(50, 45, 28, 0, Math.PI * 2); c.fill();
-            c.font = '26px serif'; c.textAlign = 'center';
-            c.fillText(isSol ? '😊' : '🙂', 50, 55);
-            tex.refresh();
-        }
-
         create() {
-            window.__log('4. create');
-            try {
-                this.buildScene();
-                window.__log('5. escena armada');
-            } catch (e) {
-                window.__showErr('create: ' + (e && e.stack || e));
-            }
-        }
-
-        buildScene() {
-            // Fondo y laberinto (dibujado con un solo Graphics: más liviano)
-            const g = this.add.graphics();
-            g.fillStyle(COLOR_BG, 1);
-            g.fillRect(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE);
+            // Fondo y laberinto
+            this.add.rectangle(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE, COLOR_BG).setOrigin(0);
             for (let r = 0; r < ROWS; r++) {
                 for (let c = 0; c < COLS; c++) {
-                    const x = c * TILE_SIZE;
-                    const y = r * TILE_SIZE;
+                    const x = c * TILE_SIZE + TILE_SIZE / 2;
+                    const y = r * TILE_SIZE + TILE_SIZE / 2;
                     if (MAP[r][c] === 1) {
-                        g.fillStyle(COLOR_WALL, 1);
-                        g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-                        g.lineStyle(4, COLOR_WALL_STROKE, 1);
-                        g.strokeRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+                        this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, COLOR_WALL).setStrokeStyle(4, COLOR_WALL_STROKE);
                     } else {
-                        g.fillStyle((r + c) % 2 === 0 ? COLOR_FLOOR_A : COLOR_FLOOR_B, 1);
-                        g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                        const color = (r + c) % 2 === 0 ? COLOR_FLOOR_A : COLOR_FLOOR_B;
+                        this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, color);
                     }
                 }
             }
@@ -373,6 +299,18 @@
             this.setSolTexture('frente');
             this.tweens.add({ targets: this.sol, y: endY - 5, yoyo: true, repeat: -1, duration: 800, ease: 'Sine.inOut' });
 
+            // Niebla cálida: solo se ve alrededor de Javi
+            const fogSize = 1400;
+            const fogTex = this.textures.createCanvas('fog', fogSize, fogSize);
+            const ctx = fogTex.getContext();
+            const grad = ctx.createRadialGradient(fogSize / 2, fogSize / 2, 160, fogSize / 2, fogSize / 2, 390);
+            grad.addColorStop(0, 'rgba(45,14,2,0)');
+            grad.addColorStop(1, 'rgba(45,14,2,0.93)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, fogSize, fogSize);
+            fogTex.refresh();
+            this.fog = this.add.image(startX, startY, 'fog').setDepth(20);
+
             // Cámara: más cerca, y Javi un poco arriba para que los botones no tapen el camino
             const cam = this.cameras.main;
             cam.setBounds(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE);
@@ -396,12 +334,14 @@
         }
 
         update() {
-            if (!this._u) {
-                this._u = true;
-                window.__log('6. juego corriendo OK');
-                setTimeout(() => { if (!window.__hadErr) document.getElementById('err').style.display = 'none'; }, 3000);
-            }
             if (this.won) return;
+
+            // La niebla sigue a Javi
+            this.fog.setPosition(this.javiContainer.x, this.javiContainer.y);
+
+            // HUD: tiempo y brújula
+            if (this.startTime !== null) this.updateHud();
+            this.updateCompass();
 
             if (this.moving) return;
             const dir = this.getInputDir();
@@ -415,11 +355,16 @@
         }
 
         updateHud() {
-            // (sin HUD)
+            const elapsed = this.startTime === null ? 0 : performance.now() - this.startTime;
+            document.getElementById('hudTime').textContent = `⏱ ${this.formatTime(elapsed)}`;
+            document.getElementById('hudHearts').textContent = `💗 ${this.heartsCollected}/${HEART_POSITIONS.length}`;
         }
 
         updateCompass() {
-            // (sin brújula)
+            const dx = this.sol.x - this.javiContainer.x;
+            const dy = this.sol.y - this.javiContainer.y;
+            const deg = Math.atan2(dy, dx) * 180 / Math.PI;
+            document.getElementById('compassArrow').style.transform = `rotate(${deg}deg)`;
         }
 
         // ---------- TEXTURAS ----------
@@ -484,4 +429,61 @@
             };
             window.addEventListener('pointerup', releaseAll);
             window.addEventListener('pointercancel', releaseAll);
-        
+            window.addEventListener('blur', releaseAll);
+
+            this.cursors = this.input.keyboard.createCursorKeys();
+            this.wasd = this.input.keyboard.addKeys({
+                up: Phaser.Input.Keyboard.KeyCodes.W,
+                down: Phaser.Input.Keyboard.KeyCodes.S,
+                left: Phaser.Input.Keyboard.KeyCodes.A,
+                right: Phaser.Input.Keyboard.KeyCodes.D
+            });
+        }
+
+        // ---------- MOVIMIENTO ----------
+        triggerMove(dir) {
+            if (this.moving || this.won) return;
+
+            let dx = 0, dy = 0;
+            let animKey = '';
+
+            if (dir === 'up') { dx = 0; dy = -1; animKey = 'atras'; }
+            if (dir === 'down') { dx = 0; dy = 1; animKey = 'frente'; }
+            if (dir === 'left') { dx = -1; dy = 0; animKey = 'izquierda'; }
+            if (dir === 'right') { dx = 1; dy = 0; animKey = 'derecha'; }
+
+            this.lastDir = animKey;
+            const nextCol = this.javiPos.col + dx;
+            const nextRow = this.javiPos.row + dy;
+
+            if (nextRow >= 0 && nextRow < ROWS && nextCol >= 0 && nextCol < COLS && MAP[nextRow][nextCol] !== 1) {
+                this.moving = true;
+                this.javiPos.col = nextCol;
+                this.javiPos.row = nextRow;
+                if (this.startTime === null) this.startTime = performance.now();
+
+                // Arranca ya con el frame de caminata
+                this.walkFrameToggle = true;
+                this.setJaviTexture(this.lastDir, true);
+
+                const targetX = nextCol * TILE_SIZE + TILE_SIZE / 2;
+                const targetY = nextRow * TILE_SIZE + TILE_SIZE / 2;
+
+                this.tweens.add({
+                    targets: this.javiContainer,
+                    x: targetX,
+                    y: targetY,
+                    duration: MOVE_DURATION,
+                    ease: 'Linear',
+                    onComplete: () => {
+                        this.moving = false;
+                        // Si sigue presionado, no parpadea al frame quieto
+                        if (!this.getInputDir()) {
+                            this.walkFrameToggle = false;
+                            this.setJaviTexture(this.lastDir);
+                        }
+                        this.collectHeart(nextCol, nextRow);
+                        this.checkWin();
+                    }
+                });
+       
