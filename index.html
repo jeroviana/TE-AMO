@@ -61,6 +61,9 @@
         izquierda: "https://i.postimg.cc/fLXFbhPX/Sol-I.png"
     };
 
+    // Laberinto agrandado. Ahora cada cuadro mide 100x100.
+    // Esto es para que las imágenes originales (que son grandes) encajen perfecto sin tener que achicarlas forzosamente.
+    const TILE_SIZE = 100; 
     const MAP = [
         [1,1,1,1,1,1,1,1,1,1,1,1,1],
         [1,0,0,1,0,0,0,1,0,0,0,0,1],
@@ -75,7 +78,6 @@
         [1,1,1,1,1,1,1,1,1,1,1,1,1]
     ];
 
-    const TILE_SIZE = 60; 
     const COLS = MAP[0].length;
     const ROWS = MAP.length;
     const startPos = { col: 1, row: 1 };
@@ -86,7 +88,8 @@
     class MazeScene extends Phaser.Scene {
         constructor() {
             super({ key: 'MazeScene' });
-            this.javi = null;
+            this.javiContainer = null;
+            this.javiSprite = null;
             this.sol = null;
             this.javiPos = { ...startPos };
             this.moving = false;
@@ -94,7 +97,6 @@
             this.lastDir = 'frente';
             this.walkFrameToggle = false;
             this.walkTimer = null;
-            this.spriteScale = 0.8; // Escala para que entre en el pasillo de 60px
         }
 
         preload() {
@@ -110,27 +112,35 @@
                     const x = c * TILE_SIZE + TILE_SIZE / 2;
                     const y = r * TILE_SIZE + TILE_SIZE / 2;
                     if (MAP[r][c] === 1) {
-                        this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, 0x5d2e0c).setStrokeStyle(2, 0x3a1a08);
+                        this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, 0x5d2e0c).setStrokeStyle(4, 0x3a1a08);
                     } else {
                         this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, 0x2d6a4f);
                     }
                 }
             }
 
+            // CONTENEDOR PARA JAVI: 
+            // Usamos un contenedor para que la cámara lo siga a él, y adentro ponemos la imagen original.
             const startX = startPos.col * TILE_SIZE + TILE_SIZE / 2;
             const startY = startPos.row * TILE_SIZE + TILE_SIZE / 2;
-            this.javi = this.add.sprite(startX, startY, 'javi_frente').setDepth(10);
-            this.javi.setScale(this.spriteScale); // Escala condicionada SOLO aquí
+            
+            this.javiContainer = this.add.container(startX, startY).setDepth(10);
+            this.javiSprite = this.add.sprite(0, 0, 'javi_frente');
+            this.javiContainer.add(this.javiSprite);
+
+            // Como el TILE ahora mide 100, el sprite original va a encajar bien. 
+            // Solo por si la imagen es gigante, la achicamos un 50% para que quepa en el pasillo.
+            this.javiSprite.setScale(0.5);
 
             const endX = endPos.col * TILE_SIZE + TILE_SIZE / 2;
             const endY = endPos.row * TILE_SIZE + TILE_SIZE / 2;
             this.sol = this.add.sprite(endX, endY, 'sol_frente').setDepth(10);
-            this.sol.setScale(this.spriteScale);
+            this.sol.setScale(0.5);
 
             // Cámara
             this.cameras.main.setBounds(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE);
-            this.cameras.main.startFollow(this.javi, true, 0.15, 0.15);
-            this.cameras.main.setZoom(1.5); // Un toque más alejado para que se vea mejor
+            this.cameras.main.startFollow(this.javiContainer, true, 0.15, 0.15);
+            this.cameras.main.setZoom(1.2); // Zoom más relajado
 
             // Animación manual de caminata
             this.walkTimer = this.time.addEvent({
@@ -139,9 +149,8 @@
                     if (this.moving) {
                         this.walkFrameToggle = !this.walkFrameToggle;
                         const frameKey = this.walkFrameToggle ? `javi_${this.lastDir}_camina` : `javi_${this.lastDir}`;
-                        this.javi.setTexture(frameKey);
-                        // Aplicamos la misma escala para que no cambie de tamaño
-                        this.javi.setScale(this.spriteScale);
+                        this.javiSprite.setTexture(frameKey);
+                        this.javiSprite.setScale(0.5); // Mantener escala
                     }
                 },
                 loop: true
@@ -192,21 +201,22 @@
                 const targetX = nextCol * TILE_SIZE + TILE_SIZE / 2;
                 const targetY = nextRow * TILE_SIZE + TILE_SIZE / 2;
 
+                // Movemos el CONTENEDOR, no la imagen
                 this.tweens.add({
-                    targets: this.javi,
+                    targets: this.javiContainer,
                     x: targetX,
                     y: targetY,
                     duration: 250,
                     onComplete: () => {
                         this.moving = false;
-                        this.javi.setTexture(`javi_${this.lastDir}`);
-                        this.javi.setScale(this.spriteScale); // Mantener escala
+                        this.javiSprite.setTexture(`javi_${this.lastDir}`);
+                        this.javiSprite.setScale(0.5);
                         this.checkWin();
                     }
                 });
             } else {
-                this.javi.setTexture(`javi_${animKey}`);
-                this.javi.setScale(this.spriteScale);
+                this.javiSprite.setTexture(`javi_${animKey}`);
+                this.javiSprite.setScale(0.5);
             }
         }
 
@@ -216,32 +226,32 @@
                 this.walkTimer.destroy();
                 document.getElementById('controls').style.display = 'none';
 
-                // Efecto de transición
+                // Transición
                 this.cameras.main.flash(500, 255, 255, 255); 
                 
                 this.time.delayedCall(500, () => {
-                    // Detener la cámara en el centro del mapa o donde quedó
                     this.cameras.main.stopFollow();
                     
-                    // Fondo oscuro absoluto (UI) que cubre todo y NO se mueve con la cámara
+                    // Fondo oscuro en la pantalla fija
                     this.add.rectangle(GAME_WIDTH/2, GAME_HEIGHT/2, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.9)
                         .setScrollFactor(0).setDepth(50);
 
                     const centerX = GAME_WIDTH / 2;
                     const centerY = GAME_HEIGHT / 2 - 50;
 
-                    // Sprites del beso creados en el CENTRO de la pantalla fija (ScrollFactor 0)
-                    const finalJavi = this.add.sprite(centerX - 60, centerY, 'javi_derecha')
-                        .setScrollFactor(0).setDepth(60).setScale(1.2);
-                    const finalSol = this.add.sprite(centerX + 60, centerY, 'sol_izquierda')
-                        .setScrollFactor(0).setDepth(60).setScale(1.2);
+                    // Sprites en el centro de la pantalla fija. 
+                    // Usamos setScale para que se vean bien grandes pero sin deformarse.
+                    const finalJavi = this.add.sprite(centerX - 80, centerY, 'javi_derecha')
+                        .setScrollFactor(0).setDepth(60).setScale(0.8);
+                    const finalSol = this.add.sprite(centerX + 80, centerY, 'sol_izquierda')
+                        .setScrollFactor(0).setDepth(60).setScale(0.8);
 
-                    // Animación de acercamiento
+                    // Acercamiento
                     this.tweens.add({
-                        targets: finalJavi, x: centerX - 30, duration: 1000, ease: 'Power2'
+                        targets: finalJavi, x: centerX - 40, duration: 1000, ease: 'Power2'
                     });
                     this.tweens.add({
-                        targets: finalSol, x: centerX + 30, duration: 1000, ease: 'Power2',
+                        targets: finalSol, x: centerX + 40, duration: 1000, ease: 'Power2',
                         onComplete: () => {
                             // Corazones
                             for (let i = 0; i < 30; i++) {
@@ -259,7 +269,7 @@
                         }
                     });
 
-                    // Texto
+                    // Texto TE AMO
                     this.time.delayedCall(1000, () => {
                         const winText = this.add.text(centerX, centerY - 130, 'TE AMO', {
                             fontSize: '75px', fontWeight: 'bold', color: '#ff4d6d',
