@@ -81,8 +81,8 @@
 <body>
 <div id="game-container"></div>
 
-<div style="position:fixed;left:6px;top:4px;font-size:10px;color:rgba(255,255,255,.55);z-index:200;pointer-events:none">v6</div>
-<div id="err" style="display:none;position:fixed;top:70px;left:8px;right:8px;z-index:999;background:rgba(0,0,0,.88);color:#fff;font:12px monospace;padding:8px;border-radius:8px;white-space:pre-wrap;max-height:50vh;overflow:auto;"></div>
+<div style="position:fixed;left:6px;top:4px;font-size:10px;color:rgba(255,255,255,.55);z-index:200;pointer-events:none">v7</div>
+<div id="err" style="display:block;position:fixed;top:36px;left:8px;right:8px;z-index:999;pointer-events:none;background:rgba(0,0,0,.85);color:#fff;font:15px monospace;padding:8px;border-radius:8px;white-space:pre-wrap;max-height:50vh;overflow:auto;"></div>
 <script>
     window.__showErr = function (m) {
         const el = document.getElementById('err');
@@ -91,6 +91,17 @@
     };
     window.addEventListener('error', function (e) { window.__showErr('Error: ' + e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
     window.addEventListener('unhandledrejection', function (e) { window.__showErr('Promesa: ' + (e.reason && e.reason.message || e.reason)); });
+    (function () {
+        const orig = window.__showErr;
+        window.__hadErr = false;
+        window.__showErr = function (m) { window.__hadErr = true; orig(m); };
+        window.__log = function (m) {
+            const el = document.getElementById('err');
+            el.style.display = 'block';
+            el.textContent += m + '\n';
+        };
+        window.__log('v7 diagnóstico');
+    })();
     if (!window.Phaser) window.__showErr('No se pudo cargar Phaser (revisá la conexión).');
 </script>
 
@@ -236,6 +247,8 @@
     const COLOR_WALL = 0x8a3f14;
     const COLOR_WALL_STROKE = 0x5e2a0c;
 
+    window.__log('1. script listo, Phaser ' + Phaser.VERSION);
+
     class MazeScene extends Phaser.Scene {
         constructor() {
             super({ key: 'MazeScene' });
@@ -259,7 +272,14 @@
         }
 
         preload() {
+            window.__log('2. preload');
             this.load.on('loaderror', (f) => window.__showErr('No cargó la imagen: ' + f.key));
+            this._lp = -1;
+            this.load.on('progress', (v) => {
+                const q = Math.floor(v * 4);
+                if (q !== this._lp) { this._lp = q; window.__log('   carga ' + Math.round(v * 100) + '%'); }
+            });
+            this.load.on('complete', () => window.__log('3. carga completa'));
             for (let key in JAVI_URLS) this.load.image(`javi_${key}`, JAVI_URLS[key]);
             for (let key in SOL_URLS) this.load.image(`sol_${key}`, SOL_URLS[key]);
         }
@@ -293,8 +313,10 @@
         }
 
         create() {
+            window.__log('4. create');
             try {
                 this.buildScene();
+                window.__log('5. escena armada');
             } catch (e) {
                 window.__showErr('create: ' + (e && e.stack || e));
             }
@@ -371,6 +393,11 @@
         }
 
         update() {
+            if (!this._u) {
+                this._u = true;
+                window.__log('6. juego corriendo OK');
+                setTimeout(() => { if (!window.__hadErr) document.getElementById('err').style.display = 'none'; }, 3000);
+            }
             if (this.won) return;
 
             if (this.moving) return;
@@ -457,32 +484,4 @@
             window.addEventListener('blur', releaseAll);
 
             this.cursors = this.input.keyboard.createCursorKeys();
-            this.wasd = this.input.keyboard.addKeys({
-                up: Phaser.Input.Keyboard.KeyCodes.W,
-                down: Phaser.Input.Keyboard.KeyCodes.S,
-                left: Phaser.Input.Keyboard.KeyCodes.A,
-                right: Phaser.Input.Keyboard.KeyCodes.D
-            });
-        }
-
-        // ---------- MOVIMIENTO ----------
-        triggerMove(dir) {
-            if (this.moving || this.won) return;
-
-            let dx = 0, dy = 0;
-            let animKey = '';
-
-            if (dir === 'up') { dx = 0; dy = -1; animKey = 'atras'; }
-            if (dir === 'down') { dx = 0; dy = 1; animKey = 'frente'; }
-            if (dir === 'left') { dx = -1; dy = 0; animKey = 'izquierda'; }
-            if (dir === 'right') { dx = 1; dy = 0; animKey = 'derecha'; }
-
-            this.lastDir = animKey;
-            const nextCol = this.javiPos.col + dx;
-            const nextRow = this.javiPos.row + dy;
-
-            if (nextRow >= 0 && nextRow < ROWS && nextCol >= 0 && nextCol < COLS && MAP[nextRow][nextCol] !== 1) {
-                this.moving = true;
-                this.javiPos.col = nextCol;
-                this.javiPos.row = nextRow;
-                if (this.startTime === null) this.startTime = pe
+            this.wasd = this.inp
