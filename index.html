@@ -4,13 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Laberinto del Amor 💕</title>
+    <meta name="claude:search" content="Juego de laberinto romántico para celular. Javi recorre un laberinto generado al azar, recoge corazones y llega hasta Sol para ver una escena final con un beso. Se juega con botones táctiles o con el teclado. Parecido a un juego de laberinto con niebla.">
     <style>
         * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
         html, body { width:100%; height:100%; overflow:hidden; background:#7c2d12; font-family:'Segoe UI',sans-serif; touch-action:none; }
         #game-container { width:100%; height:100%; position:fixed; top:0; left:0; }
         canvas { display:block; width:100% !important; height:100% !important; }
 
-        /* HUD superior */
         #hud {
             position: fixed;
             top: calc(env(safe-area-inset-top, 0px) + 10px);
@@ -34,33 +34,37 @@
         }
         #compassArrow { display:block; transition: transform 0.15s linear; }
 
+        /* Controles a dos pulgares: ◀ ▶ a la izquierda, ▲ ▼ a la derecha */
         .controls-container {
             position: fixed;
             bottom: env(safe-area-inset-bottom, 0px);
             left: 0;
             width: 100%;
-            height: 262px;
+            padding: 0 10px 14px;
             pointer-events: none;
             display: flex;
             justify-content: center;
-            align-items: center;
+            align-items: flex-end;
             z-index: 100;
         }
-        /* Cruceta en cuadrícula 3x3 */
-        .dpad {
+        .pad {
             pointer-events: auto;
             display: grid;
-            grid-template-columns: repeat(3, 92px);
-            grid-template-rows: repeat(3, 80px);
+            grid-template-columns: repeat(3, min(30vw, 128px));
+            grid-template-rows: repeat(3, 96px);
             gap: 4px;
             touch-action: none;
         }
+        .btn-up    { grid-column: 2; grid-row: 1; }
+        .btn-left  { grid-column: 1; grid-row: 2; }
+        .btn-right { grid-column: 3; grid-row: 2; }
+        .btn-down  { grid-column: 2; grid-row: 3; }
         .btn {
-            width: 92px; height: 80px;
-            background: rgba(255, 255, 255, 0.24);
-            border-radius: 20px;
+            width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.26);
+            border-radius: 26px;
             display: flex; justify-content: center; align-items: center;
-            font-size: 75px; line-height: 1; color: #fff;
+            font-size: 84px; line-height: 1; color: #fff;
             box-shadow: 0 3px 8px rgba(0,0,0,0.35);
             border: 2px solid rgba(255,255,255,0.55);
             backdrop-filter: blur(4px);
@@ -70,11 +74,7 @@
             text-shadow: 0 1px 3px rgba(0,0,0,0.5);
             padding-bottom: 4px;
         }
-        .btn.active { transform: scale(0.92); background: rgba(255, 77, 109, 0.85); }
-        .btn-up    { grid-column: 2; grid-row: 1; }
-        .btn-left  { grid-column: 1; grid-row: 2; }
-        .btn-right { grid-column: 3; grid-row: 2; }
-        .btn-down  { grid-column: 2; grid-row: 3; }
+        .btn.active { transform: scale(0.94); background: rgba(255, 77, 109, 0.85); }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
@@ -88,7 +88,7 @@
 </div>
 
 <div class="controls-container" id="controls">
-    <div class="dpad">
+    <div class="pad">
         <div class="btn btn-up" data-dir="up">▲</div>
         <div class="btn btn-left" data-dir="left">◀</div>
         <div class="btn btn-right" data-dir="right">▶</div>
@@ -148,7 +148,7 @@
             }
             if (!moved) stack.pop();
         }
-        // Abre algunas paredes para crear atajos y bucles (más interesante)
+        // Abre algunas paredes para crear atajos y bucles
         let removed = 0, tries = 0;
         while (removed < 10 && tries < 500) {
             tries++;
@@ -209,20 +209,24 @@
     const GAME_WIDTH = 400;
     const GAME_HEIGHT = 750;
 
-    // Altura visual fija de cada personaje (en el laberinto)
+    // Altura de los personajes DENTRO del laberinto (más grandes)
+    const MAZE_JAVI_HEIGHT = 128;
+    const MAZE_SOL_HEIGHT = 120;
+    // Zoom de la cámara en el laberinto (más cerca)
+    const MAZE_ZOOM = 1.65;
+
+    // Altura base en la escena final
     const JAVI_HEIGHT = 88;
     const SOL_HEIGHT = 82;
 
-    // Velocidad: tiempo (ms) que tarda en cruzar un cuadro
     const MOVE_DURATION = 360;
     const WALK_FRAME_DELAY = 180;
 
     // Escena final (beso)
     const FINAL_SCALE = 2;
-    const KISS_LIFT = 25;
+    const KISS_LIFT = 10;
     const KISS_OVERLAP = 0.72;
 
-    // Colores (naranja agradable)
     const COLOR_BG = 0xf4a261;
     const COLOR_FLOOR_A = 0xffc98b;
     const COLOR_FLOOR_B = 0xffbd78;
@@ -257,7 +261,6 @@
         }
 
         create() {
-            // Fondo y laberinto
             this.add.rectangle(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE, COLOR_BG).setOrigin(0);
             for (let r = 0; r < ROWS; r++) {
                 for (let c = 0; c < COLS; c++) {
@@ -272,7 +275,6 @@
                 }
             }
 
-            // Corazones coleccionables
             HEART_POSITIONS.forEach(p => {
                 const h = this.add.text(p.col * TILE_SIZE + TILE_SIZE / 2, p.row * TILE_SIZE + TILE_SIZE / 2, '💗', { fontSize: '38px' })
                     .setOrigin(0.5).setDepth(5);
@@ -281,7 +283,6 @@
             });
             this.updateHud();
 
-            // Javi dentro de un contenedor (la cámara sigue al contenedor)
             const startX = startPos.col * TILE_SIZE + TILE_SIZE / 2;
             const startY = startPos.row * TILE_SIZE + TILE_SIZE / 2;
 
@@ -290,7 +291,6 @@
             this.javiContainer.add(this.javiSprite);
             this.setJaviTexture('frente');
 
-            // Sol (meta)
             const endX = endPos.col * TILE_SIZE + TILE_SIZE / 2;
             const endY = endPos.row * TILE_SIZE + TILE_SIZE / 2;
             this.sol = this.add.sprite(endX, endY, 'sol_frente')
@@ -299,11 +299,11 @@
             this.setSolTexture('frente');
             this.tweens.add({ targets: this.sol, y: endY - 5, yoyo: true, repeat: -1, duration: 800, ease: 'Sine.inOut' });
 
-            // Niebla cálida: solo se ve alrededor de Javi
+            // Niebla cálida alrededor de Javi
             const fogSize = 1400;
             const fogTex = this.textures.createCanvas('fog', fogSize, fogSize);
             const ctx = fogTex.getContext();
-            const grad = ctx.createRadialGradient(fogSize / 2, fogSize / 2, 160, fogSize / 2, fogSize / 2, 390);
+            const grad = ctx.createRadialGradient(fogSize / 2, fogSize / 2, 130, fogSize / 2, fogSize / 2, 340);
             grad.addColorStop(0, 'rgba(45,14,2,0)');
             grad.addColorStop(1, 'rgba(45,14,2,0.93)');
             ctx.fillStyle = grad;
@@ -311,14 +311,13 @@
             fogTex.refresh();
             this.fog = this.add.image(startX, startY, 'fog').setDepth(20);
 
-            // Cámara: más cerca, y Javi un poco arriba para que los botones no tapen el camino
+            // Cámara más cerca, con Javi más arriba para que los botones no lo tapen
             const cam = this.cameras.main;
             cam.setBounds(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE);
             cam.startFollow(this.javiContainer, true, 0.12, 0.12);
-            cam.setFollowOffset(0, -80);
-            cam.setZoom(1.3);
+            cam.setFollowOffset(0, -130);
+            cam.setZoom(MAZE_ZOOM);
 
-            // Animación de caminata
             this.walkTimer = this.time.addEvent({
                 delay: WALK_FRAME_DELAY,
                 callback: () => {
@@ -335,14 +334,9 @@
 
         update() {
             if (this.won) return;
-
-            // La niebla sigue a Javi
             this.fog.setPosition(this.javiContainer.x, this.javiContainer.y);
-
-            // HUD: tiempo y brújula
             if (this.startTime !== null) this.updateHud();
             this.updateCompass();
-
             if (this.moving) return;
             const dir = this.getInputDir();
             if (dir) this.triggerMove(dir);
@@ -368,18 +362,17 @@
         }
 
         // ---------- TEXTURAS ----------
-        // Altura constante sin deformar
         setJaviTexture(direction, walking = false) {
             const suffix = walking ? '_camina' : '';
             this.javiSprite.setTexture(`javi_${direction}${suffix}`);
             this.javiSprite.setOrigin(0.5, 0.5);
-            this.javiSprite.setScale(JAVI_HEIGHT / this.javiSprite.height);
+            this.javiSprite.setScale(MAZE_JAVI_HEIGHT / this.javiSprite.height);
         }
 
         setSolTexture(direction) {
             this.sol.setTexture(`sol_${direction}`);
             this.sol.setOrigin(0.5, 0.5);
-            this.sol.setScale(SOL_HEIGHT / this.sol.height);
+            this.sol.setScale(MAZE_SOL_HEIGHT / this.sol.height);
         }
 
         // ---------- CONTROLES ----------
@@ -413,7 +406,6 @@
                     try { btn.releasePointerCapture(e.pointerId); } catch (err) {}
                     press(btn, dir, e);
                 });
-                // Si el dedo se desliza a otro botón, cambia de dirección sin soltar
                 btn.addEventListener('pointerenter', (e) => {
                     if (e.buttons > 0 || e.pointerType === 'touch') press(btn, dir, e);
                 });
@@ -462,7 +454,6 @@
                 this.javiPos.row = nextRow;
                 if (this.startTime === null) this.startTime = performance.now();
 
-                // Arranca ya con el frame de caminata
                 this.walkFrameToggle = true;
                 this.setJaviTexture(this.lastDir, true);
 
@@ -477,7 +468,6 @@
                     ease: 'Linear',
                     onComplete: () => {
                         this.moving = false;
-                        // Si sigue presionado, no parpadea al frame quieto
                         if (!this.getInputDir()) {
                             this.walkFrameToggle = false;
                             this.setJaviTexture(this.lastDir);
@@ -546,16 +536,14 @@
             this.cameras.main.setScroll(0, 0);
 
             const centerX = GAME_WIDTH / 2;
-            const baseY = GAME_HEIGHT / 2 + 90; // línea de los pies
+            const baseY = GAME_HEIGHT / 2 + 90;
 
-            // Fondo cálido
             this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x7c2d12, 0.94)
                 .setScrollFactor(0).setDepth(50);
             const glow = this.add.circle(centerX, baseY - 120, 140, 0xffa94d, 0.22)
                 .setScrollFactor(0).setDepth(51);
             this.tweens.add({ targets: glow, scale: 1.25, alpha: 0.1, yoyo: true, repeat: -1, duration: 1200, ease: 'Sine.inOut' });
 
-            // Personajes (anclados por los pies para alinear el suelo)
             const finalJavi = this.add.sprite(centerX - 150, baseY, 'javi_derecha')
                 .setOrigin(0.5, 1).setScrollFactor(0).setDepth(60);
             const finalSol = this.add.sprite(centerX + 150, baseY, 'sol_izquierda')
@@ -564,24 +552,20 @@
             finalJavi.setScale(JAVI_HEIGHT * FINAL_SCALE / finalJavi.height);
             finalSol.setScale(SOL_HEIGHT * FINAL_SCALE / finalSol.height);
 
-            // Distancia final para que las caras se junten
             const gap = (finalJavi.displayWidth + finalSol.displayWidth) / 2 * KISS_OVERLAP;
             const javiEndX = centerX - gap / 2;
             const solEndX = centerX + gap / 2;
 
-            // Texto TE AMO
             const winText = this.add.text(centerX, baseY - JAVI_HEIGHT * FINAL_SCALE - 70, 'TE AMO', {
                 fontSize: '75px', fontStyle: 'bold', color: '#ff4d6d',
                 stroke: '#ffffff', strokeThickness: 8, fontFamily: 'Arial'
             }).setOrigin(0.5).setScrollFactor(0).setDepth(70).setScale(0);
 
-            // Estadísticas
             const stats = this.add.text(centerX, baseY + 50,
                 `💗 ${this.heartsCollected}/${HEART_POSITIONS.length}   ⏱ ${this.formatTime(this.finalTime)}`, {
                 fontSize: '24px', color: '#ffe3d0', fontFamily: 'Arial', fontStyle: 'bold'
             }).setOrigin(0.5).setScrollFactor(0).setDepth(70).setAlpha(0);
 
-            // Se acercan caminando
             this.tweens.add({ targets: finalJavi, x: javiEndX, duration: 1100, ease: 'Sine.inOut' });
             this.tweens.add({
                 targets: finalSol, x: solEndX, duration: 1100, ease: 'Sine.inOut',
@@ -589,7 +573,6 @@
             });
         }
 
-        // Sol de puntitas + inclinación hacia el otro
         kissPose(finalJavi, finalSol, baseY) {
             this.tweens.add({ targets: finalSol, y: baseY - KISS_LIFT, duration: 450, ease: 'Back.out' });
             this.tweens.add({ targets: finalSol, angle: -4, duration: 450, ease: 'Sine.inOut' });
@@ -602,14 +585,12 @@
             this.time.delayedCall(500, () => {
                 const mouthY = baseY - JAVI_HEIGHT * FINAL_SCALE * 0.72;
 
-                // Latido suave de ambos
                 this.tweens.add({
                     targets: [finalJavi, finalSol],
                     scaleX: '*=1.04', scaleY: '*=1.04',
                     yoyo: true, repeat: 3, duration: 260, ease: 'Sine.inOut'
                 });
 
-                // Corazón grande que aparece y late
                 const bigHeart = this.add.text(centerX, mouthY - 20, '💖', { fontSize: '70px' })
                     .setOrigin(0.5).setScrollFactor(0).setDepth(80).setScale(0).setAlpha(0);
                 this.tweens.add({
@@ -620,10 +601,8 @@
                     }
                 });
 
-                // Explosión de corazones
                 for (let i = 0; i < 24; i++) this.spawnHeart(centerX, mouthY - 20, true);
 
-                // Corazones que suben sin parar
                 this.time.addEvent({
                     delay: 220, loop: true,
                     callback: () => {
@@ -632,26 +611,21 @@
                     }
                 });
 
-                // Texto TE AMO y estadísticas
                 this.time.delayedCall(500, () => {
                     this.tweens.add({ targets: winText, scale: 1, duration: 600, ease: 'Back.out' });
                     this.tweens.add({ targets: winText, y: '-=6', yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut', delay: 700 });
                     this.tweens.add({ targets: stats, alpha: 1, duration: 800 });
                 });
 
-                // Después del beso: giro de 360° mostrando los perfiles
                 this.time.delayedCall(2400, () => this.playSpin(finalJavi, finalSol, centerX, baseY, mouthY));
             });
         }
 
         playSpin(finalJavi, finalSol, centerX, baseY, mouthY) {
-            // Se separan del beso: enderezan y Sol baja de puntitas
             this.tweens.add({ targets: [finalJavi, finalSol], angle: 0, duration: 250 });
             this.tweens.add({ targets: finalSol, y: baseY, duration: 250, ease: 'Sine.out' });
 
-            // Javi: perfil derecho → frente → perfil izquierdo → espalda → perfil derecho
             const javiSeq = ['javi_frente', 'javi_izquierda', 'javi_atras', 'javi_derecha'];
-            // Sol: perfil izquierdo → frente → perfil derecho (espejo) → frente → perfil izquierdo
             const solSeq = [
                 { key: 'sol_frente', flip: false },
                 { key: 'sol_izquierda', flip: true },
@@ -666,11 +640,9 @@
                     callback: () => {
                         this.setFinalTexture(finalJavi, javiSeq[step], JAVI_HEIGHT);
                         this.setFinalTexture(finalSol, solSeq[step].key, SOL_HEIGHT, solSeq[step].flip);
-                        // Saltito en cada giro
                         this.tweens.add({ targets: [finalJavi, finalSol], y: '-=14', yoyo: true, duration: 150, ease: 'Sine.out' });
                         step++;
                         if (step === javiSeq.length) {
-                            // Vuelven a quedar frente a frente: un último beso
                             this.time.delayedCall(450, () => {
                                 this.kissPose(finalJavi, finalSol, baseY);
                                 for (let i = 0; i < 18; i++) this.spawnHeart(centerX, mouthY - 20, true);
@@ -727,4 +699,3 @@
 </script>
 </body>
 </html>
-       
