@@ -471,4 +471,239 @@
                     targets: this.javiContainer,
                     x: targetX,
                     y: targetY,
-                    duration: MO
+                    duration: MOVE_DURATION,
+                    ease: 'Linear',
+                    onComplete: () => {
+                        this.moving = false;
+                        if (!this.getInputDir()) {
+                            this.walkFrameToggle = false;
+                            this.setJaviTexture(this.lastDir);
+                        }
+                        this.collectHeart(nextCol, nextRow);
+                        this.checkWin();
+                    }
+                });
+            } else {
+                // Choca con pared: solo gira
+                this.setJaviTexture(animKey);
+            }
+        }
+
+        collectHeart(col, row) {
+            const key = `${col},${row}`;
+            const h = this.hearts[key];
+            if (!h) return;
+            delete this.hearts[key];
+            this.heartsCollected++;
+            this.updateHud();
+            if (navigator.vibrate) { try { navigator.vibrate(25); } catch (e) {} }
+
+            this.tweens.killTweensOf(h);
+            this.tweens.add({
+                targets: h, y: h.y - 60, scale: 2, alpha: 0,
+                duration: 500, ease: 'Sine.out',
+                onComplete: () => h.destroy()
+            });
+            const plus = this.add.text(h.x, h.y - 20, '+1', {
+                fontSize: '26px', fontStyle: 'bold', color: '#ffffff',
+                stroke: '#d6336c', strokeThickness: 5, fontFamily: 'Arial'
+            }).setOrigin(0.5).setDepth(30);
+            this.tweens.add({
+                targets: plus, y: plus.y - 50, alpha: 0, duration: 700,
+                onComplete: () => plus.destroy()
+            });
+        }
+
+        checkWin() {
+            if (this.javiPos.col === endPos.col && this.javiPos.row === endPos.row) {
+                this.won = true;
+                this.heldDir = null;
+                this.finalTime = performance.now() - this.startTime;
+                if (navigator.vibrate) { try { navigator.vibrate([80, 50, 160]); } catch (e) {} }
+                this.walkTimer.destroy();
+                document.getElementById('controls').style.display = 'none';
+                document.getElementById('hud').style.display = 'none';
+
+                this.cameras.main.flash(500, 255, 255, 255);
+                this.time.delayedCall(500, () => this.playFinalScene());
+            }
+        }
+
+        // ---------- ESCENA FINAL ----------
+        setFinalTexture(sprite, key, baseHeight, flip = false) {
+            sprite.setTexture(key);
+            sprite.setFlipX(flip);
+            sprite.setScale(baseHeight * FINAL_SCALE / sprite.height);
+        }
+
+        playFinalScene() {
+            this.fog.setVisible(false);
+            this.cameras.main.stopFollow();
+            this.cameras.main.setFollowOffset(0, 0);
+            this.cameras.main.setZoom(1);
+            this.cameras.main.setScroll(0, 0);
+
+            const centerX = GAME_WIDTH / 2;
+            const baseY = GAME_HEIGHT / 2 + 90;
+
+            this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x7c2d12, 0.94)
+                .setScrollFactor(0).setDepth(50);
+            const glow = this.add.circle(centerX, baseY - 120, 140, 0xffa94d, 0.22)
+                .setScrollFactor(0).setDepth(51);
+            this.tweens.add({ targets: glow, scale: 1.25, alpha: 0.1, yoyo: true, repeat: -1, duration: 1200, ease: 'Sine.inOut' });
+
+            const finalJavi = this.add.sprite(centerX - 150, baseY, 'javi_derecha')
+                .setOrigin(0.5, 1).setScrollFactor(0).setDepth(60);
+            const finalSol = this.add.sprite(centerX + 150, baseY, 'sol_izquierda')
+                .setOrigin(0.5, 1).setScrollFactor(0).setDepth(60);
+
+            finalJavi.setScale(JAVI_HEIGHT * FINAL_SCALE / finalJavi.height);
+            finalSol.setScale(SOL_HEIGHT * FINAL_SCALE / finalSol.height);
+
+            const gap = (finalJavi.displayWidth + finalSol.displayWidth) / 2 * KISS_OVERLAP;
+            const javiEndX = centerX - gap / 2;
+            const solEndX = centerX + gap / 2;
+
+            const winText = this.add.text(centerX, baseY - JAVI_HEIGHT * FINAL_SCALE - 70, 'TE AMO', {
+                fontSize: '75px', fontStyle: 'bold', color: '#ff4d6d',
+                stroke: '#ffffff', strokeThickness: 8, fontFamily: 'Arial'
+            }).setOrigin(0.5).setScrollFactor(0).setDepth(70).setScale(0);
+
+            const stats = this.add.text(centerX, baseY + 50,
+                `💗 ${this.heartsCollected}/${HEART_POSITIONS.length}   ⏱ ${this.formatTime(this.finalTime)}`, {
+                fontSize: '24px', color: '#ffe3d0', fontFamily: 'Arial', fontStyle: 'bold'
+            }).setOrigin(0.5).setScrollFactor(0).setDepth(70).setAlpha(0);
+
+            this.tweens.add({ targets: finalJavi, x: javiEndX, duration: 1100, ease: 'Sine.inOut' });
+            this.tweens.add({
+                targets: finalSol, x: solEndX, duration: 1100, ease: 'Sine.inOut',
+                onComplete: () => this.playKiss(finalJavi, finalSol, centerX, baseY, winText, stats)
+            });
+        }
+
+        kissPose(finalJavi, finalSol, baseY) {
+            this.tweens.add({ targets: finalSol, y: baseY - KISS_LIFT, duration: 450, ease: 'Back.out' });
+            this.tweens.add({ targets: finalSol, angle: -4, duration: 450, ease: 'Sine.inOut' });
+            this.tweens.add({ targets: finalJavi, angle: 4, duration: 450, ease: 'Sine.inOut' });
+        }
+
+        playKiss(finalJavi, finalSol, centerX, baseY, winText, stats) {
+            this.kissPose(finalJavi, finalSol, baseY);
+
+            this.time.delayedCall(500, () => {
+                const mouthY = baseY - JAVI_HEIGHT * FINAL_SCALE * 0.72;
+
+                this.tweens.add({
+                    targets: [finalJavi, finalSol],
+                    scaleX: '*=1.04', scaleY: '*=1.04',
+                    yoyo: true, repeat: 3, duration: 260, ease: 'Sine.inOut'
+                });
+
+                const bigHeart = this.add.text(centerX, mouthY - 20, '💖', { fontSize: '70px' })
+                    .setOrigin(0.5).setScrollFactor(0).setDepth(80).setScale(0).setAlpha(0);
+                this.tweens.add({
+                    targets: bigHeart, scale: 1, alpha: 1, y: mouthY - 90,
+                    duration: 600, ease: 'Back.out',
+                    onComplete: () => {
+                        this.tweens.add({ targets: bigHeart, scale: 1.2, yoyo: true, repeat: -1, duration: 500, ease: 'Sine.inOut' });
+                    }
+                });
+
+                for (let i = 0; i < 24; i++) this.spawnHeart(centerX, mouthY - 20, true);
+
+                this.time.addEvent({
+                    delay: 220, loop: true,
+                    callback: () => {
+                        const x = centerX + Phaser.Math.Between(-70, 70);
+                        this.spawnHeart(x, mouthY - 10, false);
+                    }
+                });
+
+                this.time.delayedCall(500, () => {
+                    this.tweens.add({ targets: winText, scale: 1, duration: 600, ease: 'Back.out' });
+                    this.tweens.add({ targets: winText, y: '-=6', yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut', delay: 700 });
+                    this.tweens.add({ targets: stats, alpha: 1, duration: 800 });
+                });
+
+                this.time.delayedCall(2400, () => this.playSpin(finalJavi, finalSol, centerX, baseY, mouthY));
+            });
+        }
+
+        playSpin(finalJavi, finalSol, centerX, baseY, mouthY) {
+            this.tweens.add({ targets: [finalJavi, finalSol], angle: 0, duration: 250 });
+            this.tweens.add({ targets: finalSol, y: baseY, duration: 250, ease: 'Sine.out' });
+
+            const javiSeq = ['javi_frente', 'javi_izquierda', 'javi_atras', 'javi_derecha'];
+            const solSeq = [
+                { key: 'sol_frente', flip: false },
+                { key: 'sol_izquierda', flip: true },
+                { key: 'sol_frente', flip: false },
+                { key: 'sol_izquierda', flip: false }
+            ];
+
+            let step = 0;
+            this.time.delayedCall(350, () => {
+                this.time.addEvent({
+                    delay: 380, repeat: javiSeq.length - 1,
+                    callback: () => {
+                        this.setFinalTexture(finalJavi, javiSeq[step], JAVI_HEIGHT);
+                        this.setFinalTexture(finalSol, solSeq[step].key, SOL_HEIGHT, solSeq[step].flip);
+                        this.tweens.add({ targets: [finalJavi, finalSol], y: '-=14', yoyo: true, duration: 150, ease: 'Sine.out' });
+                        step++;
+                        if (step === javiSeq.length) {
+                            this.time.delayedCall(450, () => {
+                                this.kissPose(finalJavi, finalSol, baseY);
+                                for (let i = 0; i < 18; i++) this.spawnHeart(centerX, mouthY - 20, true);
+                            });
+                        }
+                    }
+                });
+            });
+        }
+
+        spawnHeart(x, y, burst) {
+            const emoji = ['❤️', '💖', '💗', '💕'][Math.floor(Math.random() * 4)];
+            const heart = this.add.text(x, y, emoji, {
+                fontSize: `${18 + Math.random() * 26}px`
+            }).setOrigin(0.5).setScrollFactor(0).setDepth(75);
+
+            if (burst) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 50 + Math.random() * 130;
+                this.tweens.add({
+                    targets: heart,
+                    x: x + Math.cos(angle) * dist,
+                    y: y + Math.sin(angle) * dist - 40,
+                    alpha: 0, scale: 0.3,
+                    duration: 1400 + Math.random() * 600,
+                    ease: 'Sine.out',
+                    onComplete: () => heart.destroy()
+                });
+            } else {
+                this.tweens.add({
+                    targets: heart,
+                    x: x + Phaser.Math.Between(-30, 30),
+                    y: y - 140 - Math.random() * 100,
+                    alpha: 0, scale: 0.4,
+                    duration: 1800 + Math.random() * 800,
+                    ease: 'Sine.out',
+                    onComplete: () => heart.destroy()
+                });
+            }
+        }
+    }
+
+    const config = {
+        type: Phaser.AUTO,
+        parent: 'game-container',
+        width: GAME_WIDTH,
+        height: GAME_HEIGHT,
+        backgroundColor: '#f4a261',
+        scene: MazeScene,
+        scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }
+    };
+
+    window.game = new Phaser.Game(config);
+</script>
+</body>
+</html>
