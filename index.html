@@ -270,17 +270,40 @@
             this.finalTime = null;
         }
 
-        preload() {
-            const loadingEl = document.getElementById('loading');
-            this.load.on('progress', (v) => { loadingEl.textContent = `Cargando ${Math.round(v * 100)}% 💕`; });
-            this.load.on('loaderror', (file) => { window.__showErr('No cargó la imagen: ' + file.key); });
-            for (let key in JAVI_URLS) this.load.image(`javi_${key}`, JAVI_URLS[key]);
-            for (let key in SOL_URLS) this.load.image(`sol_${key}`, SOL_URLS[key]);
+        preload() {}
+
+        // Registra las imágenes ya descargadas (o dibujos de reemplazo si alguna falló)
+        registerTextures() {
+            let missing = 0;
+            for (const key in LOADED) {
+                if (this.textures.exists(key)) continue;
+                if (LOADED[key]) {
+                    this.textures.addImage(key, LOADED[key]);
+                } else {
+                    missing++;
+                    this.makeFallback(key);
+                }
+            }
+            if (missing) window.__showErr(`No cargaron ${missing} imágenes; uso dibujos de reemplazo.`);
+        }
+
+        makeFallback(key) {
+            const isSol = key.startsWith('sol_');
+            const tex = this.textures.createCanvas(key, 100, 200);
+            const c = tex.getContext();
+            c.fillStyle = isSol ? '#ff6b9d' : '#4dabf7';
+            c.fillRect(25, 70, 50, 100);
+            c.fillStyle = '#ffd8b5';
+            c.beginPath(); c.arc(50, 45, 28, 0, Math.PI * 2); c.fill();
+            c.font = '26px serif'; c.textAlign = 'center';
+            c.fillText(isSol ? '😊' : '🙂', 50, 55);
+            tex.refresh();
         }
 
         create() {
             try {
                 document.getElementById('loading').style.display = 'none';
+                this.registerTextures();
                 this.buildScene();
             } catch (e) {
                 window.__showErr('create: ' + (e && e.stack || e));
@@ -336,16 +359,18 @@
             this.tweens.add({ targets: this.sol, y: endY - 5, yoyo: true, repeat: -1, duration: 800, ease: 'Sine.inOut' });
 
             // Niebla cálida: solo se ve alrededor de Javi
-            const fogSize = 1400;
+            // (textura chica y escalada x1.75 para cuidar la memoria del celular)
+            const fogSize = 800;
+            const fogScale = 1400 / fogSize;
             const fogTex = this.textures.createCanvas('fog', fogSize, fogSize);
             const ctx = fogTex.getContext();
-            const grad = ctx.createRadialGradient(fogSize / 2, fogSize / 2, 160, fogSize / 2, fogSize / 2, 390);
+            const grad = ctx.createRadialGradient(fogSize / 2, fogSize / 2, 160 / fogScale, fogSize / 2, fogSize / 2, 390 / fogScale);
             grad.addColorStop(0, 'rgba(45,14,2,0)');
             grad.addColorStop(1, 'rgba(45,14,2,0.93)');
             ctx.fillStyle = grad;
             ctx.fillRect(0, 0, fogSize, fogSize);
             fogTex.refresh();
-            this.fog = this.add.image(startX, startY, 'fog').setDepth(20);
+            this.fog = this.add.image(startX, startY, 'fog').setDepth(20).setScale(fogScale);
 
             // Cámara: más cerca, y Javi un poco arriba para que los botones no tapen el camino
             const cam = this.cameras.main;
@@ -453,22 +478,4 @@
                 btn.addEventListener('pointerenter', (e) => {
                     if (e.buttons > 0 || e.pointerType === 'touch') press(btn, dir, e);
                 });
-                ['pointerup', 'pointercancel'].forEach(ev =>
-                    btn.addEventListener(ev, () => release(btn, dir)));
-                btn.addEventListener('pointerleave', () => release(btn, dir));
-                btn.addEventListener('contextmenu', (e) => e.preventDefault());
-            });
-
-            const releaseAll = () => {
-                this.heldDir = null;
-                buttons.forEach(b => b.classList.remove('active'));
-            };
-            window.addEventListener('pointerup', releaseAll);
-            window.addEventListener('pointercancel', releaseAll);
-            window.addEventListener('blur', releaseAll);
-
-            this.cursors = this.input.keyboard.createCursorKeys();
-            this.wasd = this.input.keyboard.addKeys({
-                up: Phaser.Input.Keyboard.KeyCodes.W,
-                down: Phaser.Input.Keyboard.KeyCodes.S,
-                left: Phaser
+                ['pointerup', 'pointerc
