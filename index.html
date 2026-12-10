@@ -50,17 +50,17 @@
         .dpad {
             pointer-events: auto;
             display: grid;
-            grid-template-columns: repeat(3, 92px);
-            grid-template-rows: repeat(3, 80px);
+            grid-template-columns: repeat(3, min(92px, 26vw));
+            grid-template-rows: repeat(3, min(80px, 22vw));
             gap: 4px;
             touch-action: none;
         }
         .btn {
-            width: 92px; height: 80px;
+            width: min(92px, 26vw); height: min(80px, 22vw);
             background: rgba(255, 255, 255, 0.24);
             border-radius: 20px;
             display: flex; justify-content: center; align-items: center;
-            font-size: 75px; line-height: 1; color: #fff;
+            font-size: min(75px, 20vw); line-height: 1; color: #fff;
             box-shadow: 0 3px 8px rgba(0,0,0,0.35);
             border: 2px solid rgba(255,255,255,0.55);
             backdrop-filter: blur(4px);
@@ -77,9 +77,28 @@
         .btn-down  { grid-column: 2; grid-row: 3; }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+    <script>
+        // Respaldo si el primer CDN falla
+        if (!window.Phaser) {
+            document.write('<script src="https://unpkg.com/phaser@3.80.1/dist/phaser.min.js"><\/script>');
+        }
+    </script>
 </head>
 <body>
 <div id="game-container"></div>
+
+<div id="loading" style="position:fixed;inset:0;display:flex;justify-content:center;align-items:center;color:#fff;font-size:22px;font-weight:600;z-index:80;pointer-events:none;text-align:center;padding:20px;">Cargando 💕</div>
+<div id="err" style="display:none;position:fixed;top:70px;left:8px;right:8px;z-index:999;background:rgba(0,0,0,.88);color:#fff;font:12px monospace;padding:8px;border-radius:8px;white-space:pre-wrap;max-height:50vh;overflow:auto;"></div>
+<script>
+    window.__showErr = function (m) {
+        const el = document.getElementById('err');
+        el.style.display = 'block';
+        el.textContent += m + '\n';
+    };
+    window.addEventListener('error', function (e) { window.__showErr('Error: ' + e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
+    window.addEventListener('unhandledrejection', function (e) { window.__showErr('Promesa: ' + (e.reason && e.reason.message || e.reason)); });
+    if (!window.Phaser) window.__showErr('No se pudo cargar Phaser (revisá la conexión).');
+</script>
 
 <div id="hud">
     <div class="pill" id="hudTime">⏱ 00:00</div>
@@ -252,22 +271,39 @@
         }
 
         preload() {
+            const loadingEl = document.getElementById('loading');
+            this.load.on('progress', (v) => { loadingEl.textContent = `Cargando ${Math.round(v * 100)}% 💕`; });
+            this.load.on('loaderror', (file) => { window.__showErr('No cargó la imagen: ' + file.key); });
             for (let key in JAVI_URLS) this.load.image(`javi_${key}`, JAVI_URLS[key]);
             for (let key in SOL_URLS) this.load.image(`sol_${key}`, SOL_URLS[key]);
         }
 
         create() {
-            // Fondo y laberinto
-            this.add.rectangle(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE, COLOR_BG).setOrigin(0);
+            try {
+                document.getElementById('loading').style.display = 'none';
+                this.buildScene();
+            } catch (e) {
+                window.__showErr('create: ' + (e && e.stack || e));
+            }
+        }
+
+        buildScene() {
+            // Fondo y laberinto (dibujado con un solo Graphics: más liviano)
+            const g = this.add.graphics();
+            g.fillStyle(COLOR_BG, 1);
+            g.fillRect(0, 0, COLS * TILE_SIZE, ROWS * TILE_SIZE);
             for (let r = 0; r < ROWS; r++) {
                 for (let c = 0; c < COLS; c++) {
-                    const x = c * TILE_SIZE + TILE_SIZE / 2;
-                    const y = r * TILE_SIZE + TILE_SIZE / 2;
+                    const x = c * TILE_SIZE;
+                    const y = r * TILE_SIZE;
                     if (MAP[r][c] === 1) {
-                        this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, COLOR_WALL).setStrokeStyle(4, COLOR_WALL_STROKE);
+                        g.fillStyle(COLOR_WALL, 1);
+                        g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                        g.lineStyle(4, COLOR_WALL_STROKE, 1);
+                        g.strokeRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
                     } else {
-                        const color = (r + c) % 2 === 0 ? COLOR_FLOOR_A : COLOR_FLOOR_B;
-                        this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, color);
+                        g.fillStyle((r + c) % 2 === 0 ? COLOR_FLOOR_A : COLOR_FLOOR_B, 1);
+                        g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
                     }
                 }
             }
@@ -435,55 +471,4 @@
             this.wasd = this.input.keyboard.addKeys({
                 up: Phaser.Input.Keyboard.KeyCodes.W,
                 down: Phaser.Input.Keyboard.KeyCodes.S,
-                left: Phaser.Input.Keyboard.KeyCodes.A,
-                right: Phaser.Input.Keyboard.KeyCodes.D
-            });
-        }
-
-        // ---------- MOVIMIENTO ----------
-        triggerMove(dir) {
-            if (this.moving || this.won) return;
-
-            let dx = 0, dy = 0;
-            let animKey = '';
-
-            if (dir === 'up') { dx = 0; dy = -1; animKey = 'atras'; }
-            if (dir === 'down') { dx = 0; dy = 1; animKey = 'frente'; }
-            if (dir === 'left') { dx = -1; dy = 0; animKey = 'izquierda'; }
-            if (dir === 'right') { dx = 1; dy = 0; animKey = 'derecha'; }
-
-            this.lastDir = animKey;
-            const nextCol = this.javiPos.col + dx;
-            const nextRow = this.javiPos.row + dy;
-
-            if (nextRow >= 0 && nextRow < ROWS && nextCol >= 0 && nextCol < COLS && MAP[nextRow][nextCol] !== 1) {
-                this.moving = true;
-                this.javiPos.col = nextCol;
-                this.javiPos.row = nextRow;
-                if (this.startTime === null) this.startTime = performance.now();
-
-                // Arranca ya con el frame de caminata
-                this.walkFrameToggle = true;
-                this.setJaviTexture(this.lastDir, true);
-
-                const targetX = nextCol * TILE_SIZE + TILE_SIZE / 2;
-                const targetY = nextRow * TILE_SIZE + TILE_SIZE / 2;
-
-                this.tweens.add({
-                    targets: this.javiContainer,
-                    x: targetX,
-                    y: targetY,
-                    duration: MOVE_DURATION,
-                    ease: 'Linear',
-                    onComplete: () => {
-                        this.moving = false;
-                        // Si sigue presionado, no parpadea al frame quieto
-                        if (!this.getInputDir()) {
-                            this.walkFrameToggle = false;
-                            this.setJaviTexture(this.lastDir);
-                        }
-                        this.collectHeart(nextCol, nextRow);
-                        this.checkWin();
-                    }
-                });
-       
+                left: Phaser
